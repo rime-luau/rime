@@ -1,0 +1,5 @@
+[tools]
+lune = "lune-org/lune@0.11.0"
+lute = "luau-lang/lute@1.0.0"
+luau-lsp = "JohnnyMorganz/luau-lsp@1.69.0"
+stylua = "JohnnyMorganz/StyLua@2.7.0"
