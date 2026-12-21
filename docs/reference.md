@@ -2,7 +2,7 @@
 
 Rime 0.1.0 is a zero-dependency Luau schema validation library modeled on Zod that maintains a frozen JSON Schema 2020-12 definition table on every schema and provides `rime.fromJsonSchema` to compile decoded JSON Schema Draft 2020-12 documents into frozen validators.
 
-The core library uses only standard Luau primitives without host-specific imports or Roblox globals, so it runs identically on Roblox, Lune, and Lute. Both core `rime/rime` and the `rime/rime_fs` companion package (`0.1.0`) pass strict Luau type checking under Luau's v2 type solver with zero type errors and zero lint warnings. Static type analysis requires the v2 type solver, because Luau's legacy type solver produces extensive false-positive diagnostics on read-only table properties. Filesystem and canonical JSON operations for Lune and Lute are shipped separately in `rime/rime_fs` so Roblox consumers depending on core Rime never pull in incompatible runtime modules.
+The core library uses only standard Luau primitives without host-specific imports or Roblox globals, so it runs identically on Roblox, Lune, and Lute. Core `rime/rime` and the companion packages `rime/rime_fs` (`0.1.0`) and `rime/rime_types` (`0.1.0`) all pass strict Luau type checking under Luau's v2 type solver with zero type errors and zero lint warnings. Static type analysis requires the v2 type solver, because Luau's legacy type solver produces extensive false-positive diagnostics on read-only table properties. Filesystem and canonical JSON operations for Lune and Lute are shipped separately in `rime/rime_fs` so Roblox consumers depending on core Rime never pull in incompatible runtime modules, while `rime/rime_types` provides pure Luau type generation from decoded JSON Schema 2020-12 documents with no runtime or core dependencies.
 
 ## Package Metadata
 
@@ -20,6 +20,14 @@ The core library uses only standard Luau primitives without host-specific import
 - **Version:** `0.1.0`
 - **Runtimes:** Lune and Lute only
 - **Dependencies:** `rime/rime` (`^0.1.0`)
+
+### Companion Package (`rime/rime_types`)
+
+- **Scope / Name:** `rime/rime_types` (`rime_types` under the `rime` pesde scope)
+- **Version:** `0.1.0`
+- **License:** MIT
+- **Target:** Pure Luau (`luau`)
+- **Dependencies:** None
 
 ## Immutability and Value Cloning
 
@@ -674,6 +682,129 @@ Compares the raw bytes on disk at `path` directly against `rimeFs.encode(schema)
 
 All errors caused by missing or unreadable files, write failures, invalid JSON syntax, or schema compilation failures include the failing file path (including auxiliary document paths passed via `options.documents`) and preserve the underlying diagnostic details.
 
+## Companion Package: `rime/rime_types`
+
+`rime/rime_types` (`0.1.0`) is a standalone pure Luau companion package under the `rime` pesde scope that generates a deterministic `--!strict` Luau type module and a structured widening report from an already-decoded JSON Schema Draft 2020-12 table or boolean. It has no runtime dependencies and no dependency on core `rime/rime`, runs on Roblox, Lune, and Lute, and performs all work in memory without disk I/O or a command-line interface.
+
+The exported `rime_types` module table is frozen (`table.freeze`) and exposes only the `generate` function alongside its exported Luau types.
+
+### Usage Example
+
+```luau
+--!strict
+
+local rimeTypes = require("@pkg/rime_types")
+
+local result = rimeTypes.generate({
+	["$defs"] = {
+		status = { enum = { "pending", "paid", "cancelled" } },
+	},
+	type = "object",
+	properties = {
+		id = { type = "integer" },
+		status = { ["$ref"] = "#/$defs/status" },
+		notes = { type = { "string", "null" } },
+		items = {
+			type = "array",
+			items = { type = "string" },
+		},
+	},
+	required = { "id", "status", "items" },
+}, {
+	name = "Order",
+})
+
+print(result.source)
+for _, entry in ipairs(result.widened) do
+	print(entry.path, entry.keyword)
+end
+```
+
+### API Reference
+
+#### `rimeTypes.generate(document: JsonSchemaDocument, options: GenerateOptions) -> GenerateResult`
+
+Lowers a decoded JSON Schema Draft 2020-12 document into deterministic `--!strict` Luau type source code and a sorted list of static widenings.
+
+- **Defaults:** None. Both `document` and `options.name` are required.
+- **Input validation:** Throws on invalid inputs:
+  - `document` must be a boolean or a plain string-keyed table.
+  - `options` must be a plain table containing only `name` (extra option keys are rejected).
+  - `name` must be a valid non-keyword, non-builtin Luau type identifier.
+- **Return value:** Returns a `GenerateResult` table containing `source` (the generated Luau module text) and `widened` (an array of `WidenedEntry` records, empty when nothing is widened).
+
+### Type Lowering Rules
+
+#### Boolean Schemas and Primitives
+
+- **Boolean schemas:** `true` lowers to `unknown`; `false` lowers to `never`.
+- **Single types:** `"string"` lowers to `string`, `"boolean"` lowers to `boolean`, `"number"` and `"integer"` both collapse to `number` (Luau has no separate integer type), and `"null"` lowers to `nil` (matching how Luau JSON decoders represent `null` at runtime).
+- **Type arrays:** A `type` array lowers to a Luau union of its member types (for example, `{ "string", "null" }` lowers to `string | nil`).
+
+#### `const` and `enum`
+
+- **Singletons and numeric widening:** String and boolean entries in `const` or `enum` lower to Luau singleton literal types (such as `"admin"` or `true`). Numeric entries widen to `number`, because Luau has no numeric singleton types.
+- **Sibling `type` filtering:** When a schema declares `const` or `enum` alongside `type`, the entries are filtered against the declared type instead of intersecting literals with the primitive type. Contradictory combinations where no entry matches the declared type yield `never`.
+- **Plain-table `null` limitation:** Because Luau tables cannot retain `nil` values under a key or inside contiguous arrays, decoded schemas carrying `null` in `const` or `enum` cannot preserve that `null` entry through plain Luau table input.
+
+#### Objects
+
+- **Property ordering and key quoting:** Properties are emitted in sorted order. Keys that are Luau reserved keywords or invalid identifiers are bracket-quoted (`["..."]`), while valid identifiers and contextual keywords such as `type` and `read` stay unquoted.
+- **Optionality and `nil`:** Non-required properties are marked optional with `?`, except when the property type already includes `nil` or `unknown` (omitting redundant nullable optional syntax). Optional properties whose schema lowers to `never` (such as a `false` schema) are emitted as `nil` rather than invalid optional `never` syntax. Because JSON `null` maps to Luau `nil`, an omitted optional property is statically indistinguishable from an explicitly `null` value on the same property.
+- **Required keys absent from `properties`:** Keys listed in `required` that do not appear in `properties` are still emitted on the table type. Their type is `never` when `additionalProperties` is `false`, otherwise the active indexer type if present, otherwise `unknown`.
+- **Closed vs. open object indexers:**
+  - Object tables stay closed when `properties` or `required` are declared without `additionalProperties`.
+  - Bare objects (`{ type = "object" }`) and objects with `additionalProperties = true` emit a `[string]: unknown` indexer.
+  - `additionalProperties = false` emits an empty table `{}` when no properties are declared, or keeps the table closed alongside declared properties.
+  - A schema-valued `additionalProperties` emits `[string]: <type>`.
+  - Objects declaring `patternProperties`, `dependentSchemas`, or `if` force an open string indexer so valid extra properties still type-check.
+
+#### Arrays
+
+- **Homogeneous array lowering:** `items` and `prefixItems` lower to homogeneous Luau arrays (`{ T }`).
+- **Tuple collapse:** Because Luau has no positional tuple table type, `prefixItems` collapses positional elements into a homogeneous array of the union of element types, incorporating `items` unless `items` is `false`. An empty `prefixItems` paired with `items = false` lowers to `{ never }`.
+
+#### Combinators and Sibling Keywords
+
+- **Unions (`anyOf`, `oneOf`):** Both `anyOf` and `oneOf` map to Luau unions (`|`). Because Luau has no exclusive-union operator, `oneOf` collapses into an ordinary union without exclusivity.
+- **Intersections (`allOf` and `$ref` siblings):** `allOf` branches and sibling keywords alongside `$ref` combine via intersections (`&`), with identity simplification and precedence parentheses where needed.
+
+### References, Definitions, and Recursion
+
+- **Transitively referenced `$defs`:** Only transitively referenced local `$defs` entries are emitted as named exported aliases, sorted alphabetically before the root type alias. Unreferenced `$defs` entries are omitted from both the generated module and the widening report.
+- **Name sanitization:** Referenced `$defs` keys are sanitized in alphabetical order into unique valid Luau type names. Invalid characters become underscores (`_`), empty or digit-leading names receive a leading underscore, Luau keywords or builtin type names receive a trailing underscore, and collisions append `_2` upward.
+- **Root and local pointers:** Root self-references (`"#"`) reuse the root alias directly. Other valid local JSON Pointer references outside `$defs` are inlined at the usage site rather than emitted as named aliases.
+- **Recursion and cycle breaking:** Guarded recursive references through tables or arrays produce valid recursive Luau type aliases, supporting both self and mutual recursion. Direct unguarded type alias cycles (which Luau's type checker rejects) are broken to `unknown` without adding an entry to `widened`.
+
+### Widening Report and Silent Validation Facets
+
+- **Recorded widenings (`widened`):** Constructs that Luau cannot express statically widen to `unknown` and are recorded in `result.widened`, sorted by escaped JSON Pointer `path` then `keyword`:
+  - `not`
+  - `if` (with `then` and `else`)
+  - `dependentSchemas`
+  - `patternProperties`
+  - `$ref` targets that are non-local, plain-name anchors (`$anchor`), missing, invalid, non-string, or self-cyclic inline references
+- **Silent runtime facets:** Validation keywords that constrain runtime values without changing static shape are omitted silently with no entries in `widened`. This includes `minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `minItems`, `uniqueItems`, `minProperties`, `maxProperties`, and `default`.
+
+### Generated Module Format
+
+`rimeTypes.generate` applies a fixed, deterministic formatting policy so generated modules are consistent across runs without a separate formatting step:
+
+- **Module structure:** Starts with `--!strict`, exports sorted aliases for transitively referenced local `$defs` entries followed by the root type alias (`export type <name> = ...`), and ends with `return nil`.
+- **Indentation and line endings:** Uses tab indentation (`\t`), LF (`\n`) line endings without carriage returns, and a single trailing newline.
+- **Ordering and wrapping:** Object properties and exported definitions are sorted deterministically, and long unions or intersections wrap at 100 columns.
+- **String literal quoting:** Chooses single quotes for string literals that contain double quotes without single quotes, and double quotes otherwise, matching standard Luau formatting rules.
+
+### Exported Luau Types
+
+`rime/rime_types` exports five Luau types:
+
+- `JsonSchema`: Plain JSON Schema object table type (`{ [string]: any }`).
+- `JsonSchemaDocument`: Document input accepted by `generate` (`JsonSchema | boolean`).
+- `GenerateOptions`: Options table accepted by `generate` (`{ read name: string }`); `name` is required and extra option keys are rejected.
+- `WidenedEntry`: Single widening record (`{ read path: string, read keyword: string }`).
+- `GenerateResult`: Return type of `generate` (`{ read source: string, read widened: { WidenedEntry } }`); `widened` is empty when nothing is widened.
+
 ## Conformance
 
 Rime is verified against the non-optional Draft 2020-12 cases of the official JSON Schema Test Suite (2,201 evaluated tests), producing identical counts on both Lune and Lute:
@@ -762,9 +893,12 @@ Every excluded test is tracked explicitly for one of three deliberate design lim
 - **Lune and Lute only for `rime/rime_fs`:** Filesystem and JSON decoding operations in `rime/rime_fs` support only Lune and Lute and raise an error on other runtimes (including Roblox).
 - **Empty tables serialize as `{}` in `rime/rime_fs`:** Because empty Luau tables carry no array marker, any empty array inside a schema definition serializes as an empty JSON object (`{}`) in `rimeFs.encode` and `rimeFs.emit`; distinguishing empty arrays from empty objects would require an explicit convention.
 - **No automatic parent-directory creation in `rimeFs.emit`:** Calling `rimeFs.emit` on a path whose parent directories do not exist fails rather than creating intermediate directories automatically.
-- **Luau v2 type solver required for static analysis:** Both `rime/rime` and `rime/rime_fs` declare read-only table properties on schema interfaces, `FromJsonSchemaOptions`, `LoadOptions`, `SafeParseSuccess`, and `SafeParseFailure`. Static type checking requires Luau's v2 type solver, because the legacy solver reports extensive false-positive diagnostics on read-only properties. Under strict v2 type checking, callers cannot assign to or mutate the `documents`, `success`, `data`, or `issues` fields on those records.
-- **Deferred registry publishing and monorepo type resolution:** Publishing both core `rime/rime` and `rime/rime_fs` to a pesde registry is deferred, so consumer installation from a registry has not yet been verified end-to-end. Although `rime_fs` declares a `^0.1.0` registry dependency and checks its package-local dependency folder before falling back to the repository core library at runtime, its type module resolves core Rime's type definitions via a repository-relative reference that assumes a monorepo directory layout. Aligning type resolution with standalone package installation and verifying alternative installation layouts remain deferred.
-- **Deferred ecosystem tooling:** Luau type generation from schemas, file watching, glob matching, and a command-line interface remain deferred to future packages.
+- **Luau v2 type solver required for static analysis:** `rime/rime`, `rime/rime_fs`, and `rime/rime_types` declare read-only table properties on schema interfaces, `FromJsonSchemaOptions`, `LoadOptions`, `SafeParseSuccess`, `SafeParseFailure`, `GenerateOptions`, `WidenedEntry`, and `GenerateResult`. Static type checking requires Luau's v2 type solver, because the legacy solver reports extensive false-positive diagnostics on read-only properties. Under strict v2 type checking, callers cannot assign to or mutate those read-only fields.
+- **Deferred registry publishing and monorepo type resolution:** Publishing `rime/rime`, `rime/rime_fs`, and `rime/rime_types` to a pesde registry is deferred, so consumer installation from a registry has not yet been verified end-to-end. `rime/rime_types` is self-contained with no dependency on core `rime/rime`. Although `rime_fs` declares a `^0.1.0` registry dependency and checks its package-local dependency folder before falling back to the repository core library at runtime, its type module resolves core Rime's type definitions via a repository-relative reference that assumes a monorepo directory layout. Aligning cross-package require conventions and type resolution with standalone package installation remains deferred.
+- **`null`-to-`nil` static ambiguity in `rime/rime_types`:** Mapping JSON `null` to Luau `nil` makes an omitted optional property statically indistinguishable from an explicitly `null` value (for example, in partial patch payloads where omitting a field preserves existing state while `null` clears it). Separating those states statically would require a custom sentinel convention.
+- **Lossy static approximations in `rime/rime_types`:** `integer` and `number` both collapse to `number`, numeric `const` and `enum` literals widen to `number`, `prefixItems` collapses tuples into homogeneous union arrays, `oneOf` collapses into an ordinary union without exclusivity, and direct unguarded alias cycles break to `unknown` without adding an entry to `widened`.
+- **Local-only references in `rime/rime_types`:** External schema URIs, relative document references, `$id` base resolution, and plain `$anchor` references widen to `unknown` (recorded in `widened`) rather than resolving across documents or anchors.
+- **Deferred ecosystem tooling:** Writing generated Luau type modules to files, inferring static Luau types directly from compiled runtime `rime` schema values via Luau type functions, file watching, glob matching, and a command-line interface remain deferred to callers or future packages.
 - **IEEE 754 double-precision numeric limits:** Numeric validation remains bounded by Luau's IEEE 754 double-precision number type, including exactness of integers exceeding 53-bit precision.
 - **No regex flags:** Patterns always match case-sensitively with single-line `^`/`$` semantics.
-- **No JSON `null` sentinel in Luau tables:** Because Luau tables omit `nil` entries and array iteration stops at `nil` holes, no sentinel representation has been decided for JSON `null` inside table fields. As a result, `rime.enum` only accepts strings, finite numbers, and booleans; `rime.literal(nil).definition` emits `{ type = "null" }` instead of `{ const = nil }`; and in `rime.fromJsonSchema`, JSON `null` cannot be stored as a table-valued `const` or inside an `enum` list, nor can object fields set to `nil` be distinguished from absent keys.
+- **No JSON `null` sentinel in Luau tables:** Because Luau tables omit `nil` entries and array iteration stops at `nil` holes, no sentinel representation has been decided for JSON `null` inside table fields. As a result, `rime.enum` only accepts strings, finite numbers, and booleans; `rime.literal(nil).definition` emits `{ type = "null" }` instead of `{ const = nil }`; in `rime.fromJsonSchema`, JSON `null` cannot be stored as a table-valued `const` or inside an `enum` list, nor can object fields set to `nil` be distinguished from absent keys; and in `rime/rime_types`, decoded schemas carrying `null` in `const` or `enum` cannot preserve that `null` entry through plain Luau table input.
