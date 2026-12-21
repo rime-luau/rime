@@ -9,6 +9,31 @@ type WriterModule = {
 	write: ((text: string) -> ())?,
 }
 
+type LuneFsModule = {
+	readDir: (path: string) -> { string },
+	readFile: (path: string) -> string,
+	isFile: (path: string) -> boolean,
+}
+
+type LuneSerdeModule = {
+	decode: (format: string, encoded: string) -> unknown,
+}
+
+type LuteDirEntry = {
+	name: string,
+	type: string,
+}
+
+type LuteFsModule = {
+	listDirectory: (path: string) -> { LuteDirEntry },
+	readFileToString: (path: string) -> string,
+}
+
+type LuteJsonModule = {
+	deserialize: (encoded: string) -> unknown,
+	null: unknown,
+}
+
 local dynamicRequire: (path: string) -> unknown = require :: any
 
 local function tryRequire(moduleName: string): unknown
@@ -21,8 +46,76 @@ end
 
 local luneProcess = tryRequire("@lune/process") :: ProcessModule?
 local luneStdio = tryRequire("@lune/stdio") :: WriterModule?
+local luneFs = tryRequire("@lune/fs") :: LuneFsModule?
+local luneSerde = tryRequire("@lune/serde") :: LuneSerdeModule?
 local luteProcess = (tryRequire("@std/process") or tryRequire("@lute/process")) :: ProcessModule?
 local luteIo = (tryRequire("@std/io") or tryRequire("@lute/io")) :: WriterModule?
+local luteFs = tryRequire("@std/fs") :: LuteFsModule?
+local luteJson = tryRequire("@std/json") :: LuteJsonModule?
+
+-- Normalizes Lute JSON output to match Lune's plain-table representation:
+-- JSON null becomes nil (rime.null()'s value) and Lute's userdata object marker keys are stripped.
+local function normalizeLuteJson(value: unknown, sentinel: unknown): unknown
+	if value == sentinel then
+		return nil
+	end
+	if type(value) ~= "table" then
+		return value
+	end
+	local tbl = value :: { [any]: unknown }
+	local out: { [any]: unknown } = {}
+	for key, entry in pairs(tbl) do
+		if type(key) == "string" or type(key) == "number" then
+			local normalized = normalizeLuteJson(entry, sentinel)
+			if normalized ~= nil then
+				out[key] = normalized
+			end
+		end
+	end
+	return out
+end
+
+local function listFiles(dirPath: string): { string }
+	local files: { string } = {}
+	if luneFs ~= nil then
+		for _, name in ipairs(luneFs.readDir(dirPath)) do
+			if luneFs.isFile(dirPath .. "/" .. name) then
+				table.insert(files, name)
+			end
+		end
+	elseif luteFs ~= nil then
+		for _, entry in ipairs(luteFs.listDirectory(dirPath)) do
+			if entry.type == "file" then
+				table.insert(files, entry.name)
+			end
+		end
+	else
+		error("No supported filesystem runtime found", 0)
+	end
+	table.sort(files)
+	return files
+end
+
+local function readFile(filePath: string): string
+	if luneFs ~= nil then
+		return luneFs.readFile(filePath)
+	end
+	if luteFs ~= nil then
+		return luteFs.readFileToString(filePath)
+	end
+	error("No supported filesystem runtime found", 0)
+end
+
+local function decodeJson(content: string): unknown
+	if luneSerde ~= nil then
+		return luneSerde.decode("json", content)
+	end
+	if luteJson ~= nil then
+		local decoded = luteJson.deserialize(content)
+		return normalizeLuteJson(decoded, luteJson.null)
+	end
+	error("No supported JSON decoder runtime found", 0)
+end
 
 local function writeLine(text: string): ()
 	if luneStdio ~= nil then
@@ -65,4 +158,7 @@ end
 return {
 	writeLine = writeLine,
 	exit = exit,
+	listFiles = listFiles,
+	readFile = readFile,
+	decodeJson = decodeJson,
 }
