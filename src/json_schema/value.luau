@@ -97,37 +97,6 @@ local function isJsonValue(value: unknown): boolean
 	return isJsonValueInner(value, {})
 end
 
-local function decimalPlaces(num: number): number
-	local formatted = string.format("%.15g", math.abs(num))
-	local mantissa, expStr = string.match(formatted, "^([^eE]+)[eE]([+-]?%d+)$")
-	local exp = if expStr ~= nil then (tonumber(expStr) or 0) else 0
-	local base = mantissa or formatted
-	local frac = string.match(base, "%.(%d+)$")
-	local fracLen = if frac ~= nil then #frac else 0
-	return math.max(0, fracLen - exp)
-end
-
-local function isMultipleOf(value: number, step: number): boolean
-	if value == 0 then
-		return true
-	end
-
-	local places = math.max(decimalPlaces(value), decimalPlaces(step))
-	if places == 0 then
-		return (value % step) == 0
-	end
-
-	local factor = 10 ^ places
-	local scaledValue = math.floor(math.abs(value) * factor + 0.5)
-	local scaledStep = math.floor(step * factor + 0.5)
-	if scaledStep > 0 and scaledValue <= 9007199254740991 and scaledStep <= 9007199254740991 then
-		return (scaledValue % scaledStep) == 0
-	end
-
-	local quotient = value / step
-	return math.abs(quotient - math.floor(quotient + 0.5)) <= 1e-9
-end
-
 local function jsonEqualInner(
 	a: unknown,
 	b: unknown,
@@ -221,7 +190,6 @@ return {
 	isPlainObject = isPlainObject,
 	inspectArray = inspectArray,
 	isJsonValue = isJsonValue,
-	isMultipleOf = isMultipleOf,
 	jsonEqual = jsonEqual,
 	formatValue = formatValue,
 }

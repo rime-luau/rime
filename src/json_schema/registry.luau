@@ -1,73 +1,26 @@
 --!strict
 
-local jsonPointer = require("./json_pointer")
-local jsonValue = require("./json_value")
-local types = require("./types")
+local context = require("./context")
+local pointer = require("./pointer")
+local types = require("../types")
+local uri = require("./uri")
+local value = require("./value")
 
 type FromJsonSchemaOptions = types.FromJsonSchemaOptions
 type JsonSchema = types.JsonSchema
 type JsonSchemaDocument = types.JsonSchemaDocument
-
-export type SchemaResource = {
-	root: JsonSchemaDocument,
-	baseUri: string,
-	isRoot: boolean,
-}
-
-export type SchemaRegistry = {
-	rootResource: SchemaResource,
-	byUri: { [string]: SchemaResource },
-	byTable: { [{ [any]: any }]: SchemaResource },
-}
-
-local SINGLE_SUBSCHEMA_KEYWORDS = {
-	"additionalProperties",
-	"propertyNames",
-	"items",
-	"contains",
-	"not",
-	"if",
-	"then",
-	"else",
-}
-
-local MAP_SUBSCHEMA_KEYWORDS = {
-	"properties",
-	"patternProperties",
-	"$defs",
-}
-
-local ARRAY_SUBSCHEMA_KEYWORDS = {
-	"prefixItems",
-	"allOf",
-	"anyOf",
-	"oneOf",
-}
-
-local function schemaError(location: string, detail: string): never
-	error("Schema error at " .. location .. ": " .. detail, 0)
-end
+type SchemaRegistry = context.SchemaRegistry
+type SchemaResource = context.SchemaResource
+type SubschemaLayout = context.SubschemaLayout
 
 local function validateIdValue(rawId: unknown, location: string): string
-	if type(rawId) ~= "string" then
-		error("Schema error at " .. location .. ': "$id" must be a non-empty string', 0)
-	end
-	if #rawId == 0 then
+	if type(rawId) ~= "string" or #rawId == 0 then
 		error("Schema error at " .. location .. ': "$id" must be a non-empty string', 0)
 	end
 	if string.find(rawId, "#", 1, true) ~= nil then
 		error("Schema error at " .. location .. ': "$id" must not contain a "#" fragment', 0)
 	end
 	return rawId
-end
-
-local function sortedKeys(tbl: { [string]: any }): { string }
-	local keys: { string } = {}
-	for key in pairs(tbl) do
-		table.insert(keys, key)
-	end
-	table.sort(keys)
-	return keys
 end
 
 local function registerResource(
@@ -78,7 +31,7 @@ local function registerResource(
 	if resource.baseUri ~= "" then
 		local existing = registry.byUri[resource.baseUri]
 		if existing ~= nil and existing.root ~= resource.root then
-			schemaError(location, 'duplicate "$id" "' .. resource.baseUri .. '"')
+			context.schemaError(location, 'duplicate "$id" "' .. resource.baseUri .. '"')
 		end
 		registry.byUri[resource.baseUri] = resource
 	end
@@ -93,9 +46,10 @@ local function scanEmbeddedIds(
 	enclosingResource: SchemaResource,
 	segments: { string },
 	isResourceRoot: boolean,
-	visited: { [{ [any]: any }]: boolean }
+	visited: { [{ [any]: any }]: boolean },
+	layout: SubschemaLayout
 ): ()
-	if not jsonValue.isPlainObject(node) then
+	if not value.isPlainObject(node) then
 		return
 	end
 
@@ -109,13 +63,13 @@ local function scanEmbeddedIds(
 	local activeSegments = segments
 
 	if not isResourceRoot and tbl["$id"] ~= nil then
-		local idLoc = jsonPointer.formatLocation(
+		local idLoc = pointer.formatLocation(
 			enclosingResource.baseUri,
 			enclosingResource.isRoot,
-			jsonPointer.appendSegment(segments, "$id")
+			pointer.appendSegment(segments, "$id")
 		)
 		local rawId = validateIdValue(tbl["$id"], idLoc)
-		local resolvedUri = jsonPointer.resolveUri(enclosingResource.baseUri, rawId)
+		local resolvedUri = uri.resolveUri(enclosingResource.baseUri, rawId)
 		local embedded: SchemaResource = {
 			root = tbl,
 			baseUri = resolvedUri,
@@ -126,52 +80,55 @@ local function scanEmbeddedIds(
 		activeSegments = {}
 	end
 
-	for _, keyword in ipairs(SINGLE_SUBSCHEMA_KEYWORDS) do
+	for _, keyword in ipairs(layout.single) do
 		local child = tbl[keyword]
 		if child ~= nil then
 			scanEmbeddedIds(
 				registry,
 				child,
 				activeResource,
-				jsonPointer.appendSegment(activeSegments, keyword),
+				pointer.appendSegment(activeSegments, keyword),
 				false,
-				visited
+				visited,
+				layout
 			)
 		end
 	end
 
-	for _, keyword in ipairs(MAP_SUBSCHEMA_KEYWORDS) do
+	for _, keyword in ipairs(layout.map) do
 		local childMap = tbl[keyword]
-		if jsonValue.isPlainObject(childMap) then
+		if value.isPlainObject(childMap) then
 			local mapTbl = childMap :: { [string]: any }
-			local kwSegments = jsonPointer.appendSegment(activeSegments, keyword)
-			for _, key in ipairs(sortedKeys(mapTbl)) do
+			local kwSegments = pointer.appendSegment(activeSegments, keyword)
+			for _, key in ipairs(context.sortedKeys(mapTbl)) do
 				scanEmbeddedIds(
 					registry,
 					mapTbl[key],
 					activeResource,
-					jsonPointer.appendSegment(kwSegments, key),
+					pointer.appendSegment(kwSegments, key),
 					false,
-					visited
+					visited,
+					layout
 				)
 			end
 		end
 	end
 
-	for _, keyword in ipairs(ARRAY_SUBSCHEMA_KEYWORDS) do
+	for _, keyword in ipairs(layout.array) do
 		local childArr = tbl[keyword]
-		local count = jsonValue.inspectArray(childArr)
+		local count = value.inspectArray(childArr)
 		if count ~= nil then
 			local arrTbl = childArr :: { [number]: any }
-			local kwSegments = jsonPointer.appendSegment(activeSegments, keyword)
+			local kwSegments = pointer.appendSegment(activeSegments, keyword)
 			for idx = 1, count do
 				scanEmbeddedIds(
 					registry,
 					arrTbl[idx],
 					activeResource,
-					jsonPointer.appendSegment(kwSegments, tostring(idx - 1)),
+					pointer.appendSegment(kwSegments, tostring(idx - 1)),
 					false,
-					visited
+					visited,
+					layout
 				)
 			end
 		end
@@ -180,10 +137,11 @@ end
 
 local function createRegistry(
 	rootDoc: JsonSchemaDocument,
-	options: FromJsonSchemaOptions?
+	options: FromJsonSchemaOptions?,
+	layout: SubschemaLayout
 ): SchemaRegistry
-	if type(rootDoc) ~= "boolean" and not jsonValue.isPlainObject(rootDoc) then
-		schemaError("#", "schema must be a boolean or an object")
+	if type(rootDoc) ~= "boolean" and not value.isPlainObject(rootDoc) then
+		context.schemaError("#", "schema must be a boolean or an object")
 	end
 
 	local rootBaseUri = ""
@@ -208,11 +166,11 @@ local function createRegistry(
 
 	registerResource(registry, rootResource, "#/$id")
 	if type(rootDoc) == "table" then
-		scanEmbeddedIds(registry, rootDoc, rootResource, {}, true, {})
+		scanEmbeddedIds(registry, rootDoc, rootResource, {}, true, {}, layout)
 	end
 
 	if options ~= nil then
-		if not jsonValue.isPlainObject(options) then
+		if not value.isPlainObject(options) then
 			error("Schema error: options must be an object", 0)
 		end
 		for key in pairs(options :: { [string]: any }) do
@@ -223,7 +181,7 @@ local function createRegistry(
 
 		local docs = options.documents
 		if docs ~= nil then
-			local count = jsonValue.inspectArray(docs)
+			local count = value.inspectArray(docs)
 			if count == nil then
 				error("Schema error: options.documents must be an array of schema objects", 0)
 			end
@@ -231,7 +189,7 @@ local function createRegistry(
 			for idx = 1, count do
 				local extDoc = docs[idx]
 				local docLabel = "options.documents[" .. tostring(idx) .. "]"
-				if not jsonValue.isPlainObject(extDoc) then
+				if not value.isPlainObject(extDoc) then
 					error("Schema error: " .. docLabel .. " must be a schema object", 0)
 				end
 
@@ -249,7 +207,7 @@ local function createRegistry(
 					isRoot = false,
 				}
 				registerResource(registry, extResource, docLabel .. "/$id")
-				scanEmbeddedIds(registry, extDoc, extResource, {}, true, {})
+				scanEmbeddedIds(registry, extDoc, extResource, {}, true, {}, layout)
 			end
 		end
 	end
@@ -257,50 +215,6 @@ local function createRegistry(
 	return registry
 end
 
-local function resolveReference(
-	registry: SchemaRegistry,
-	currentResource: SchemaResource,
-	refStr: string,
-	refLocation: string
-): (SchemaResource, JsonSchemaDocument, { string })
-	local uriPart, fragmentPart = jsonPointer.splitRef(refStr)
-
-	local targetResource: SchemaResource
-	if uriPart == "" then
-		targetResource = currentResource
-	else
-		local resolvedUri = jsonPointer.resolveUri(currentResource.baseUri, uriPart)
-		local found = registry.byUri[resolvedUri]
-		if found == nil then
-			schemaError(refLocation, 'unresolved reference "' .. refStr .. '"')
-		end
-		targetResource = found
-	end
-
-	local ok, targetVal, targetSegments, errDetail =
-		jsonPointer.resolvePointer(targetResource.root, fragmentPart)
-	if not ok then
-		schemaError(
-			refLocation,
-			'unresolved reference "' .. refStr .. '" (' .. (errDetail or "invalid pointer") .. ")"
-		)
-	end
-
-	if type(targetVal) ~= "boolean" and not jsonValue.isPlainObject(targetVal) then
-		schemaError(refLocation, 'reference "' .. refStr .. '" does not resolve to a schema')
-	end
-
-	if type(targetVal) == "table" then
-		local embedded = registry.byTable[targetVal :: { [any]: any }]
-		if embedded ~= nil then
-			return embedded, embedded.root, {}
-		end
-	end
-
-	return targetResource, targetVal :: JsonSchemaDocument, targetSegments
-end
-
 return {
 	createRegistry = createRegistry,
-	resolveReference = resolveReference,
 }
