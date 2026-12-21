@@ -1,0 +1,142 @@
+--!strict
+
+local createAny = require("@self/any")
+local createBoolean = require("@self/boolean")
+local createEnum = require("@self/enum")
+local createLiteral = require("@self/literal")
+local createNever = require("@self/never")
+local createNull = require("@self/null")
+local numberSchemas = require("@self/number")
+local createString = require("@self/string")
+local types = require("@self/types")
+local createUnknown = require("@self/unknown")
+
+export type PathSegment = types.PathSegment
+export type IssueCode = types.IssueCode
+export type Issue = types.Issue
+export type ParseError = types.ParseError
+export type SafeParseSuccess<T> = types.SafeParseSuccess<T>
+export type SafeParseFailure = types.SafeParseFailure
+export type SafeParseResult<T> = types.SafeParseResult<T>
+export type JsonSchema = types.JsonSchema
+export type LiteralValue = types.LiteralValue
+export type Schema<T> = types.Schema<T>
+export type StringSchema = types.StringSchema
+export type NumberSchema = types.NumberSchema
+
+--[=[
+	Creates a string schema with JSON Schema `{ type = "string" }`.
+	Takes no arguments.
+	Returns a StringSchema supporting `:min(n)`, `:max(n)`, `:length(n)`, and `:regex(pattern)`.
+	Refuses non-string values; check builders refuse negative/non-integer lengths and unsupported regex constructs.
+]=]
+local function stringSchema(): StringSchema
+	return createString()
+end
+
+--[=[
+	Creates a finite number schema with JSON Schema `{ type = "number" }`.
+	Takes no arguments.
+	Returns a NumberSchema supporting `:min(n)`, `:max(n)`, `:gt(n)`, `:lt(n)`, `:int()`, and `:multipleOf(n)`.
+	Refuses non-numbers, NaN, and infinities; check builders refuse non-finite bounds and `multipleOf <= 0`.
+]=]
+local function numberSchema(): NumberSchema
+	return numberSchemas.number()
+end
+
+--[=[
+	Creates an integer schema with JSON Schema `{ type = "integer" }`.
+	Takes no arguments.
+	Returns a NumberSchema that accepts finite numbers with no fractional part (such as `1.0`).
+	Refuses non-numbers, NaN, infinities, and numbers with fractional parts.
+]=]
+local function integerSchema(): NumberSchema
+	return numberSchemas.integer()
+end
+
+--[=[
+	Creates a boolean schema with JSON Schema `{ type = "boolean" }`.
+	Takes no arguments.
+	Returns a Schema<boolean>.
+	Refuses any value whose Luau type is not `"boolean"`.
+]=]
+local function booleanSchema(): Schema<boolean>
+	return createBoolean()
+end
+
+--[=[
+	Creates a literal schema matching a single exact value (`{ const = value }`).
+	Takes a string, finite number, boolean, or nil.
+	Returns a Schema<T> matching only values equal to `value`.
+	Refuses tables, functions, NaN, and infinities when built, and refuses any non-matching value when parsed.
+]=]
+local function literalSchema<T>(value: T): Schema<T>
+	return createLiteral(value)
+end
+
+--[=[
+	Creates an enum schema matching one of a fixed list of values (`{ enum = { ... } }`).
+	Takes a non-empty array of strings, finite numbers, or booleans.
+	Returns a Schema<T> matching any entry in `values`.
+	Refuses empty lists or unsupported entries when built, and refuses values not in the list when parsed.
+]=]
+local function enumSchema<T>(values: { T }): Schema<T>
+	return createEnum(values)
+end
+
+--[=[
+	Creates a null schema with JSON Schema `{ type = "null" }`.
+	Takes no arguments; uses Luau `nil` because JSON's null has no distinct Luau value.
+	Returns a Schema<nil>.
+	Refuses any non-nil value.
+]=]
+local function nullSchema(): Schema<nil>
+	return createNull()
+end
+
+--[=[
+	Creates a schema that accepts every value with JSON Schema `{}` and type `any`.
+	Takes no arguments.
+	Returns a Schema<any> that clones table inputs on parse so the input is never mutated.
+	Refuses nothing.
+]=]
+local function anySchema(): Schema<any>
+	return createAny()
+end
+
+--[=[
+	Creates a schema that accepts every value with JSON Schema `{}` and type `unknown`.
+	Takes no arguments.
+	Returns a Schema<unknown> that clones table inputs on parse so the input is never mutated.
+	Refuses nothing.
+]=]
+local function unknownSchema(): Schema<unknown>
+	return createUnknown()
+end
+
+--[=[
+	Creates a schema that rejects every value with JSON Schema `{ not = {} }`.
+	Takes no arguments.
+	Returns a Schema<never>.
+	Refuses every input value.
+]=]
+local function neverSchema(): Schema<never>
+	return createNever()
+end
+
+local rime = {
+	string = stringSchema,
+	number = numberSchema,
+	integer = integerSchema,
+	boolean = booleanSchema,
+	literal = literalSchema,
+	enum = enumSchema,
+	null = nullSchema,
+	any = anySchema,
+	unknown = unknownSchema,
+	never = neverSchema,
+}
+
+table.freeze(rime)
+
+return rime
