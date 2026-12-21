@@ -12,6 +12,9 @@ export type IssueCode =
 	| "invalid_enum_value"
 	| "unrecognized_keys"
 	| "invalid_union"
+	| "not_unique"
+	| "invalid_contains"
+	| "invalid_not"
 
 export type Issue = {
 	path: { PathSegment },
@@ -41,6 +44,12 @@ export type SafeParseFailure = {
 export type SafeParseResult<T> = SafeParseSuccess<T> | SafeParseFailure
 
 export type JsonSchema = { [string]: any }
+
+export type JsonSchemaDocument = JsonSchema | boolean
+
+export type FromJsonSchemaOptions = {
+	documents: { JsonSchema }?,
+}
 
 export type LiteralValue = string | number | boolean | nil
 

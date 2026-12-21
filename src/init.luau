@@ -4,6 +4,7 @@ local createAny = require("@self/any")
 local createArray = require("@self/array")
 local createBoolean = require("@self/boolean")
 local createEnum = require("@self/enum")
+local loadFromJsonSchema = require("@self/from_json_schema")
 local createLiteral = require("@self/literal")
 local createNever = require("@self/never")
 local createNull = require("@self/null")
@@ -22,6 +23,8 @@ export type SafeParseSuccess<T> = types.SafeParseSuccess<T>
 export type SafeParseFailure = types.SafeParseFailure
 export type SafeParseResult<T> = types.SafeParseResult<T>
 export type JsonSchema = types.JsonSchema
+export type JsonSchemaDocument = types.JsonSchemaDocument
+export type FromJsonSchemaOptions = types.FromJsonSchemaOptions
 export type LiteralValue = types.LiteralValue
 export type AnySchema = types.AnySchema
 export type SchemaLike<T> = types.SchemaLike<T>
@@ -163,6 +166,19 @@ local function unionSchema(options: { AnySchema }): Schema<any>
 	return createUnion(options)
 end
 
+--[=[
+	Loads a decoded JSON Schema 2020-12 document (table or boolean) into a rime Schema<any>.
+	Takes `document` and optional `options` (`{ documents = { ... } }` of external schemas with `$id` for cross-document `$ref` resolution).
+	Returns a frozen Schema<any> that checks values according to the document's JSON Schema 2020-12 rules and clones table values on parse.
+	Refuses unknown keywords, malformed keyword values, unsupported regex constructs, and unresolved references at load time with errors naming the JSON Pointer of the problem.
+]=]
+local function fromJsonSchema(
+	document: JsonSchemaDocument,
+	options: FromJsonSchemaOptions?
+): Schema<any>
+	return loadFromJsonSchema(document, options)
+end
+
 local rime = {
 	string = stringSchema,
 	number = numberSchema,
@@ -177,6 +193,7 @@ local rime = {
 	object = objectSchema,
 	array = arraySchema,
 	union = unionSchema,
+	fromJsonSchema = fromJsonSchema,
 }
 
 table.freeze(rime)
