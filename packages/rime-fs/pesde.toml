@@ -1,0 +1,15 @@
+name = "rime/rime_fs"
+version = "0.1.0"
+description = "Read and write JSON Schema files for Rime on Lune and Lute"
+license = "MIT"
+includes = [
+	"pesde.toml",
+	"src/**/*.luau",
+]
+
+[target]
+environment = "luau"
+lib = "src/init.luau"
+
+[dependencies]
+rime = { name = "rime/rime", version = "^0.1.0" }
