@@ -2,7 +2,7 @@
 
 Rime 0.1.0 is a zero-dependency Luau schema validation library modeled on Zod that maintains a frozen JSON Schema 2020-12 definition table on every schema and provides `rime.fromJsonSchema` to compile decoded JSON Schema Draft 2020-12 documents into frozen validators.
 
-The core library uses only standard Luau primitives without host-specific imports or Roblox globals, so it runs identically on Roblox, Lune, and Lute. It targets strict Luau type checking under the new type solver with zero type errors and zero lint warnings. Filesystem and canonical JSON operations for Lune and Lute are shipped separately in the `rime/rime_fs` companion package (`0.1.0`) so Roblox consumers depending on core Rime never pull in incompatible runtime modules.
+The core library uses only standard Luau primitives without host-specific imports or Roblox globals, so it runs identically on Roblox, Lune, and Lute. Both core `rime/rime` and the `rime/rime_fs` companion package (`0.1.0`) pass strict Luau type checking under Luau's v2 type solver with zero type errors and zero lint warnings. Static type analysis requires the v2 type solver, because Luau's legacy type solver produces extensive false-positive diagnostics on read-only table properties. Filesystem and canonical JSON operations for Lune and Lute are shipped separately in `rime/rime_fs` so Roblox consumers depending on core Rime never pull in incompatible runtime modules.
 
 ## Package Metadata
 
@@ -299,7 +299,7 @@ Every schema — primitive, structural, or already wrapped — exposes `:optiona
 Compiles an already-decoded JSON Schema Draft 2020-12 table (`JsonSchema`) or boolean (`true` / `false`) into a frozen `Schema<any>`.
 
 - **Input scope:** Accepts only already-decoded Luau tables or booleans. For loading JSON Schema 2020-12 files from disk, canonical JSON serialization, writing schema files, and byte-level drift checking on Lune and Lute, see [Companion Package: `rime/rime_fs`](#companion-package-rimerime_fs).
-- **Options default:** `options` defaults to `nil` (no external schema documents registered). When provided, only the `documents` key (`({ JsonSchema } | { [string]: JsonSchemaDocument })?`, defaulting to `nil`) is permitted.
+- **Options default:** `options` defaults to `nil` (no external schema documents registered). When provided, only the optional read-only `documents` field (`read documents: ({ JsonSchema } | { [string]: JsonSchemaDocument })?`, defaulting to `nil`) is permitted. Because `documents` is read-only and covariant under Luau's v2 type solver, callers can pass either a schema array or a string-keyed document map directly, and strict type checking prevents mutating the field.
 - **Normalized definitions:** Boolean root schemas expose a normalized frozen table on `schema.definition`: `{}` for `true` and `{ ["not"] = {} }` for `false`.
 - **Immutability and cloning:** Mutating caller inputs after loading does not affect validation, and `parse` / `safeParse` deep-clone returned tables.
 - **Round-trip fidelity:** Every Rime builder schema's `.definition` round-trips through `rime.fromJsonSchema` with matching acceptance behavior.
@@ -510,42 +510,44 @@ export type ParseError = {
 
 ```luau
 export type SafeParseSuccess<T> = {
-	success: true,
-	data: T,
+	read success: true,
+	read data: T,
 }
 
 export type SafeParseFailure = {
-	success: false,
-	issues: { Issue },
+	read success: false,
+	read issues: { Issue },
 }
 
 export type SafeParseResult<T> = SafeParseSuccess<T> | SafeParseFailure
 ```
 
+All fields on `SafeParseSuccess<T>` and `SafeParseFailure` are declared read-only. Under strict Luau v2 type checking, callers cannot assign to `success`, `data`, or `issues`, and typed safe-parse outcomes are covariant in their payload type when passed where broader result types are expected.
+
 ## Exported Luau Types
 
 The `rime` module exports twenty types directly:
 
-- `AnySchema` — Read-only schema contract with `definition`, `parse`, `safeParse`, and `check` returning `any`.
-- `ArraySchema<T>` — Generic schema type for contiguous arrays with `:min`, `:max`, `:length`, `:nonempty`, and wrapper methods.
-- `FromJsonSchemaOptions` — Options table accepted by `rime.fromJsonSchema` (`{ documents: ({ JsonSchema } | { [string]: JsonSchemaDocument })? }`).
-- `Issue` — Validation failure record (`path`, `code`, `keyword`, `schemaPath`, `message`, and optional `errors`).
-- `IssueCode` — Union of machine-readable issue codes.
-- `JsonSchema` — JSON Schema 2020-12 definition table type.
-- `JsonSchemaDocument` — Document input accepted by `rime.fromJsonSchema` (`JsonSchema | boolean`).
-- `LiteralValue` — Allowed primitive literal types (`string | number | boolean | nil`).
-- `NumberSchema` — Numeric schema type with range, integer, divisibility, and wrapper methods.
-- `ObjectSchema` — Schema type for string-keyed tables with `:strict`, `:loose`, and wrapper methods.
-- `ObjectShape` — Dictionary mapping string field names to `AnySchema`.
-- `ParseError` — Structured error table raised by `Schema:parse`.
-- `PathSegment` — Path segment type (`string | number`).
-- `SafeParseFailure` — Failed result branch of `SafeParseResult<T>`.
-- `SafeParseResult<T>` — Tagged union returned by `Schema:safeParse`.
-- `SafeParseSuccess<T>` — Successful result branch of `SafeParseResult<T>`.
-- `Schema<T>` — Core typed schema contract with `definition`, `parse`, `safeParse`, `check`, and wrapper methods.
-- `SchemaLike<T>` — Generic read-only schema contract with `definition`, `parse`, `safeParse`, and `check` returning `T`.
-- `StringSchema` — String schema type with length, regex, and wrapper methods.
-- `WrappedSchema<T>` — Wrapped schema contract with `definition`, `parse`, `safeParse`, `check`, `:optional`, `:nullable`, and `:default`.
+- `AnySchema`: Read-only schema contract with `definition`, `parse`, `safeParse`, and `check` returning `any`.
+- `ArraySchema<T>`: Generic schema type for contiguous arrays with `:min`, `:max`, `:length`, `:nonempty`, and wrapper methods.
+- `FromJsonSchemaOptions`: Options table accepted by `rime.fromJsonSchema` (`{ read documents: ({ JsonSchema } | { [string]: JsonSchemaDocument })? }`).
+- `Issue`: Validation failure record (`path`, `code`, `keyword`, `schemaPath`, `message`, and optional `errors`).
+- `IssueCode`: Union of machine-readable issue codes.
+- `JsonSchema`: JSON Schema 2020-12 definition table type.
+- `JsonSchemaDocument`: Document input accepted by `rime.fromJsonSchema` (`JsonSchema | boolean`).
+- `LiteralValue`: Allowed primitive literal types (`string | number | boolean | nil`).
+- `NumberSchema`: Numeric schema type with range, integer, divisibility, and wrapper methods.
+- `ObjectSchema`: Schema type for string-keyed tables with `:strict`, `:loose`, and wrapper methods.
+- `ObjectShape`: Dictionary mapping string field names to `AnySchema`.
+- `ParseError`: Structured error table raised by `Schema:parse`.
+- `PathSegment`: Path segment type (`string | number`).
+- `SafeParseFailure`: Failed result branch of `SafeParseResult<T>` with read-only `success` and `issues` fields.
+- `SafeParseResult<T>`: Tagged union returned by `Schema:safeParse`.
+- `SafeParseSuccess<T>`: Successful result branch of `SafeParseResult<T>` with read-only `success` and `data` fields.
+- `Schema<T>`: Core typed schema contract with `definition`, `parse`, `safeParse`, `check`, and wrapper methods.
+- `SchemaLike<T>`: Generic read-only schema contract with `definition`, `parse`, `safeParse`, and `check` returning `T`.
+- `StringSchema`: String schema type with length, regex, and wrapper methods.
+- `WrappedSchema<T>`: Wrapped schema contract with `definition`, `parse`, `safeParse`, `check`, `:optional`, `:nullable`, and `:default`.
 
 ## Companion Package: `rime/rime_fs`
 
@@ -554,7 +556,7 @@ The `rime` module exports twenty types directly:
 ### Runtime Support, Resolution, and Immutability
 
 - **Supported runtimes:** Supports only Lune and Lute. Runtime detection and all host filesystem and JSON bindings are isolated behind an internal adapter using protected dynamic loading. Running filesystem or JSON decoding operations on another runtime raises an error.
-- **Core Rime resolution:** The companion package declares a standard pesde dependency on core Rime (`^0.1.0`). At runtime, it tries the package-local installed dependency first before falling back to the repository core library, allowing use both when installed through pesde and directly inside a freshly cloned monorepo checkout prior to publishing.
+- **Core Rime resolution:** The companion package declares a standard pesde dependency on core Rime (`^0.1.0`). At runtime, it tries the package-local installed dependency first before falling back to the repository core library, allowing use both when installed through pesde and directly inside a freshly cloned monorepo checkout prior to publishing. For static type exports, the `rime_fs` type module resolves core Rime's type definitions through a repository-relative reference, which assumes a monorepo directory layout until standalone package resolution is finalized.
 - **Immutability:** The exported `rime_fs` package table is frozen (`table.freeze`) and cannot be modified at runtime.
 - **Cross-runtime JSON `null` normalization:** Decoded JSON `null` values normalize to Luau `nil` across both runtimes, removing Lute `null` sentinels and non-primitive marker keys so decoded structures match Lune plain tables identically.
 
@@ -607,7 +609,7 @@ Reads a JSON Schema 2020-12 file from disk, decodes its JSON content, and compil
 
 - **Default:** When `options` is omitted (`nil`), loads only the primary schema file at `path` with no auxiliary documents.
 - **Path validation:** Requires `path` to be a non-empty string.
-- **Options validation:** When provided, `options` must be a plain string-keyed table allowing only the `documents` key (defaulting to omitted).
+- **Options validation:** When provided, `options` must be a plain string-keyed table allowing only the optional read-only `documents` key (`read documents: ({ string } | { [string]: string })?`, omitted by default). Read-only covariance lets callers pass either a path array or a string-keyed URI map directly under Luau's v2 type solver while preventing mutation of `documents` under strict type checking.
 - **Auxiliary documents (`options.documents`):** Accepts either:
   - a dense 1-based array of non-empty file path strings (for self-identifying auxiliary schemas carrying an internal `$id`), loaded in list order; or
   - a string-keyed lookup table mapping retrieval URIs to non-empty file path strings (for auxiliary schemas identified by retrieval URI), with lookup keys sorted before loading so file reading and error reporting stay deterministic.
@@ -652,9 +654,21 @@ Compares the raw bytes on disk at `path` directly against `rimeFs.encode(schema)
 
 ### Interfaces and Types
 
-- `LoadOptions` — Table with an optional `documents` field (omitted by default) holding either an ordered path list (`{ string }`) or a map from retrieval URIs to file paths (`{ [string]: string }`).
-- `AnySchema` — Table exposing a `definition` table alongside `parse`, `safeParse`, and `check` functions.
-- `Schema<T>` — Compiled Rime schema exposing `definition`, `parse`, `safeParse`, `check`, `optional`, `nullable`, and `default`.
+`rime/rime_fs` exports `LoadOptions` directly and re-exports twelve shared validation and JSON Schema types as direct aliases of core `rime/rime` definitions, guaranteeing type identity across both packages:
+
+- `LoadOptions`: Options record (`{ read documents: ({ string } | { [string]: string })? }`) with an optional read-only `documents` field (omitted by default) holding either an ordered path list (`{ string }`) or a map from retrieval URIs to file paths (`{ [string]: string }`).
+- `AnySchema`: Direct alias of core `rime/rime`'s untyped schema interface with read-only `definition`, `parse`, `safeParse`, and `check` members.
+- `FromJsonSchemaOptions`: Direct alias of core `rime/rime`'s `FromJsonSchemaOptions` record (`{ read documents: ({ JsonSchema } | { [string]: JsonSchemaDocument })? }`).
+- `Issue`: Direct alias of core `rime/rime`'s validation issue record (`path`, `code`, `keyword`, `schemaPath`, `message`, and optional `errors`).
+- `IssueCode`: Direct alias of core `rime/rime`'s validation issue code union.
+- `JsonSchema`: Direct alias of core `rime/rime`'s JSON Schema object table type.
+- `JsonSchemaDocument`: Direct alias of core `rime/rime`'s `JsonSchema | boolean` union.
+- `PathSegment`: Direct alias of core `rime/rime`'s `string | number` union.
+- `SafeParseFailure`: Direct alias of core `rime/rime`'s failed parse outcome (`{ read success: false, read issues: { Issue } }`).
+- `SafeParseResult<T>`: Direct alias of core `rime/rime`'s `SafeParseSuccess<T> | SafeParseFailure` union.
+- `SafeParseSuccess<T>`: Direct alias of core `rime/rime`'s successful parse outcome (`{ read success: true, read data: T }`).
+- `Schema<T>`: Direct alias of core `rime/rime`'s generic schema interface with read-only `definition`, `parse`, `safeParse`, `check`, `optional`, `nullable`, and `default` members.
+- `WrappedSchema<T>`: Direct alias of core `rime/rime`'s generic wrapped schema interface with read-only `definition`, `parse`, `safeParse`, `check`, `optional`, `nullable`, and `default` members.
 
 ### Error Reporting
 
@@ -748,7 +762,8 @@ Every excluded test is tracked explicitly for one of three deliberate design lim
 - **Lune and Lute only for `rime/rime_fs`:** Filesystem and JSON decoding operations in `rime/rime_fs` support only Lune and Lute and raise an error on other runtimes (including Roblox).
 - **Empty tables serialize as `{}` in `rime/rime_fs`:** Because empty Luau tables carry no array marker, any empty array inside a schema definition serializes as an empty JSON object (`{}`) in `rimeFs.encode` and `rimeFs.emit`; distinguishing empty arrays from empty objects would require an explicit convention.
 - **No automatic parent-directory creation in `rimeFs.emit`:** Calling `rimeFs.emit` on a path whose parent directories do not exist fails rather than creating intermediate directories automatically.
-- **Deferred registry publishing and untested installation overrides:** Publishing both core `rime/rime` and `rime/rime_fs` to a pesde registry is deferred, so consumer installation from a registry has not yet been verified end-to-end. Because `rime_fs` declares a `^0.1.0` registry dependency while resolving the package-local dependency folder before falling back to the repository core library at runtime, alternative consumer installation layouts and local workspace overrides remain untested.
+- **Luau v2 type solver required for static analysis:** Both `rime/rime` and `rime/rime_fs` declare read-only table properties on schema interfaces, `FromJsonSchemaOptions`, `LoadOptions`, `SafeParseSuccess`, and `SafeParseFailure`. Static type checking requires Luau's v2 type solver, because the legacy solver reports extensive false-positive diagnostics on read-only properties. Under strict v2 type checking, callers cannot assign to or mutate the `documents`, `success`, `data`, or `issues` fields on those records.
+- **Deferred registry publishing and monorepo type resolution:** Publishing both core `rime/rime` and `rime/rime_fs` to a pesde registry is deferred, so consumer installation from a registry has not yet been verified end-to-end. Although `rime_fs` declares a `^0.1.0` registry dependency and checks its package-local dependency folder before falling back to the repository core library at runtime, its type module resolves core Rime's type definitions via a repository-relative reference that assumes a monorepo directory layout. Aligning type resolution with standalone package installation and verifying alternative installation layouts remain deferred.
 - **Deferred ecosystem tooling:** Luau type generation from schemas, file watching, glob matching, and a command-line interface remain deferred to future packages.
 - **IEEE 754 double-precision numeric limits:** Numeric validation remains bounded by Luau's IEEE 754 double-precision number type, including exactness of integers exceeding 53-bit precision.
 - **No regex flags:** Patterns always match case-sensitively with single-line `^`/`$` semantics.

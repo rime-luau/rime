@@ -2,7 +2,7 @@
 
 Zero-dependency Luau schema validation modeled on Zod, with a frozen JSON Schema 2020-12 definition table on every schema and `rime.fromJsonSchema` to compile decoded JSON Schema 2020-12 documents into frozen validators.
 
-Rime 0.1.0 is pure Luau with no host-specific imports or Roblox globals. It runs identically on Roblox, Lune, and Lute, and passes strict Luau type checking under the new type solver. For Lune and Lute projects that load, serialize, write, or verify JSON Schema 2020-12 files on disk, the standalone companion package `rime/rime_fs` (`0.1.0`) provides filesystem and canonical JSON utilities while keeping core `rime/rime` completely runtime-free.
+Rime 0.1.0 is pure Luau with no host-specific imports or Roblox globals. It runs identically on Roblox, Lune, and Lute. Both core `rime/rime` and the companion package `rime/rime_fs` (`0.1.0`) pass strict Luau type checking under Luau's v2 type solver (which is required for static analysis because option, schema, and parse result types declare read-only properties). For Lune and Lute projects that load, serialize, write, or verify JSON Schema 2020-12 files on disk, `rime/rime_fs` provides filesystem and canonical JSON utilities while keeping core `rime/rime` completely runtime-free.
 
 ## Installation
 
@@ -29,7 +29,7 @@ pesde add rime/rime_fs
 - **Runtimes:** Lune and Lute only
 - **Dependencies:** `rime/rime` (`^0.1.0`)
 
-> Note: Publishing both `rime/rime` and `rime/rime_fs` to a pesde registry is currently deferred. In a monorepo checkout, `rime_fs` checks its package-local installed dependency first and falls back to the repository core library.
+> Note: Publishing both `rime/rime` and `rime/rime_fs` to a pesde registry is deferred. In a monorepo checkout, `rime_fs` checks its package-local installed dependency first and falls back to the repository core library at runtime, and its re-exported core type definitions resolve through a repository-relative reference.
 
 ## Quick Start
 
@@ -185,6 +185,7 @@ local inSync = rimeFs.matches(userSchema, "schemas/user.json") -- true
 - **Lune and Lute only:** Supports only Lune and Lute (normalizing decoded JSON `null` to Luau `nil` across both runtimes); invoking filesystem or JSON decoding operations on another runtime raises an error. The exported `rime_fs` module table is frozen.
 - **Deterministic canonical JSON:** Uses a dedicated canonical encoder rather than runtime built-ins so output is byte-identical across repeated runs and both runtimes: object keys are sorted in ascending ASCII byte order at every level, indented with tabs, LF-delimited with one trailing LF, whole numbers up to `2^53` omit decimals, floats preserve exact round-trip precision, and empty tables serialize inline as `{}`.
 - **Path-aware errors:** Missing or unreadable files, write failures, invalid JSON, and schema compilation errors always include the failing file path (including auxiliary document paths) and preserve underlying diagnostic details.
+- **Shared Luau types:** Re-exports twelve validation and JSON Schema types directly from core `rime/rime` alongside `LoadOptions`, guaranteeing type identity across both packages under Luau's v2 type solver.
 
 ## Core Guarantees
 
