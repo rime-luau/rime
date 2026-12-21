@@ -10,6 +10,8 @@ export type IssueCode =
 	| "not_multiple_of"
 	| "invalid_literal"
 	| "invalid_enum_value"
+	| "unrecognized_keys"
+	| "invalid_union"
 
 export type Issue = {
 	path: { PathSegment },
@@ -17,6 +19,7 @@ export type Issue = {
 	keyword: string,
 	schemaPath: string,
 	message: string,
+	errors: { { Issue } }?,
 }
 
 export type ParseError = {
@@ -41,35 +44,96 @@ export type JsonSchema = { [string]: any }
 
 export type LiteralValue = string | number | boolean | nil
 
+export type AnySchema = {
+	read definition: JsonSchema,
+	read parse: (self: any, value: unknown) -> any,
+	read safeParse: (self: any, value: unknown) -> SafeParseResult<any>,
+	read check: (self: any, value: unknown) -> { Issue },
+}
+
+export type SchemaLike<T> = {
+	read definition: JsonSchema,
+	read parse: (self: any, value: unknown) -> T,
+	read safeParse: (self: any, value: unknown) -> SafeParseResult<T>,
+	read check: (self: any, value: unknown) -> { Issue },
+}
+
+export type WrappedSchema<T> = {
+	read definition: JsonSchema,
+	read parse: (self: any, value: unknown) -> T,
+	read safeParse: (self: any, value: unknown) -> SafeParseResult<T>,
+	read check: (self: any, value: unknown) -> { Issue },
+	read optional: (self: any) -> WrappedSchema<T>,
+	read nullable: (self: any) -> WrappedSchema<T>,
+	read default: (self: any, value: T) -> WrappedSchema<T>,
+}
+
 export type Schema<T> = {
 	read definition: JsonSchema,
-	read parse: (self: Schema<T>, value: unknown) -> T,
-	read safeParse: (self: Schema<T>, value: unknown) -> SafeParseResult<T>,
-	read check: (self: Schema<T>, value: unknown) -> { Issue },
+	read parse: (self: any, value: unknown) -> T,
+	read safeParse: (self: any, value: unknown) -> SafeParseResult<T>,
+	read check: (self: any, value: unknown) -> { Issue },
+	read optional: (self: any) -> WrappedSchema<T?>,
+	read nullable: (self: any) -> WrappedSchema<T?>,
+	read default: (self: any, value: T) -> Schema<T>,
 }
 
 export type StringSchema = {
 	read definition: JsonSchema,
-	read parse: (self: StringSchema, value: unknown) -> string,
-	read safeParse: (self: StringSchema, value: unknown) -> SafeParseResult<string>,
-	read check: (self: StringSchema, value: unknown) -> { Issue },
-	read min: (self: StringSchema, length: number) -> StringSchema,
-	read max: (self: StringSchema, length: number) -> StringSchema,
-	read length: (self: StringSchema, exact: number) -> StringSchema,
-	read regex: (self: StringSchema, pattern: string) -> StringSchema,
+	read parse: (self: any, value: unknown) -> string,
+	read safeParse: (self: any, value: unknown) -> SafeParseResult<string>,
+	read check: (self: any, value: unknown) -> { Issue },
+	read optional: (self: any) -> WrappedSchema<string?>,
+	read nullable: (self: any) -> WrappedSchema<string?>,
+	read default: (self: any, value: string) -> Schema<string>,
+	read min: (self: any, length: number) -> StringSchema,
+	read max: (self: any, length: number) -> StringSchema,
+	read length: (self: any, exact: number) -> StringSchema,
+	read regex: (self: any, pattern: string) -> StringSchema,
 }
 
 export type NumberSchema = {
 	read definition: JsonSchema,
-	read parse: (self: NumberSchema, value: unknown) -> number,
-	read safeParse: (self: NumberSchema, value: unknown) -> SafeParseResult<number>,
-	read check: (self: NumberSchema, value: unknown) -> { Issue },
-	read min: (self: NumberSchema, minimum: number) -> NumberSchema,
-	read max: (self: NumberSchema, maximum: number) -> NumberSchema,
-	read gt: (self: NumberSchema, exclusiveMinimum: number) -> NumberSchema,
-	read lt: (self: NumberSchema, exclusiveMaximum: number) -> NumberSchema,
-	read int: (self: NumberSchema) -> NumberSchema,
-	read multipleOf: (self: NumberSchema, step: number) -> NumberSchema,
+	read parse: (self: any, value: unknown) -> number,
+	read safeParse: (self: any, value: unknown) -> SafeParseResult<number>,
+	read check: (self: any, value: unknown) -> { Issue },
+	read optional: (self: any) -> WrappedSchema<number?>,
+	read nullable: (self: any) -> WrappedSchema<number?>,
+	read default: (self: any, value: number) -> Schema<number>,
+	read min: (self: any, minimum: number) -> NumberSchema,
+	read max: (self: any, maximum: number) -> NumberSchema,
+	read gt: (self: any, exclusiveMinimum: number) -> NumberSchema,
+	read lt: (self: any, exclusiveMaximum: number) -> NumberSchema,
+	read int: (self: any) -> NumberSchema,
+	read multipleOf: (self: any, step: number) -> NumberSchema,
+}
+
+export type ObjectShape = { [string]: AnySchema }
+
+export type ObjectSchema = {
+	read definition: JsonSchema,
+	read parse: (self: any, value: unknown) -> { [string]: any },
+	read safeParse: (self: any, value: unknown) -> SafeParseResult<{ [string]: any }>,
+	read check: (self: any, value: unknown) -> { Issue },
+	read optional: (self: any) -> WrappedSchema<{ [string]: any }?>,
+	read nullable: (self: any) -> WrappedSchema<{ [string]: any }?>,
+	read default: (self: any, value: { [string]: any }) -> Schema<{ [string]: any }>,
+	read strict: (self: any) -> ObjectSchema,
+	read loose: (self: any) -> ObjectSchema,
+}
+
+export type ArraySchema<T> = {
+	read definition: JsonSchema,
+	read parse: (self: any, value: unknown) -> { T },
+	read safeParse: (self: any, value: unknown) -> SafeParseResult<{ T }>,
+	read check: (self: any, value: unknown) -> { Issue },
+	read optional: (self: any) -> WrappedSchema<{ T }?>,
+	read nullable: (self: any) -> WrappedSchema<{ T }?>,
+	read default: (self: any, value: { T }) -> Schema<{ T }>,
+	read min: (self: any, count: number) -> ArraySchema<T>,
+	read max: (self: any, count: number) -> ArraySchema<T>,
+	read length: (self: any, exact: number) -> ArraySchema<T>,
+	read nonempty: (self: any) -> ArraySchema<T>,
 }
 
 return {}

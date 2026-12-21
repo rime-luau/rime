@@ -2,12 +2,14 @@
 
 local clone = require("./clone")
 local issue = require("./issue")
+local schemaBase = require("./schema")
 local types = require("./types")
 
 type Issue = types.Issue
 type JsonSchema = types.JsonSchema
 type SafeParseResult<T> = types.SafeParseResult<T>
 type Schema<T> = types.Schema<T>
+type WrappedSchema<T> = types.WrappedSchema<T>
 
 local function validateNever(_value: unknown): { Issue }
 	return {
@@ -37,6 +39,15 @@ local function createNever(): Schema<never>
 		end,
 		check = function(_self: Schema<never>, value: unknown): { Issue }
 			return validateNever(value)
+		end,
+		optional = function(self: Schema<never>): WrappedSchema<never?>
+			return schemaBase.optional(self :: any) :: WrappedSchema<never?>
+		end,
+		nullable = function(self: Schema<never>): WrappedSchema<never?>
+			return schemaBase.nullable(self :: any) :: WrappedSchema<never?>
+		end,
+		default = function(self: Schema<never>, defaultValue: never): Schema<never>
+			return schemaBase.default(self :: any, defaultValue :: any) :: Schema<never>
 		end,
 	})
 

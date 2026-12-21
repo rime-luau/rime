@@ -10,7 +10,9 @@ type CompiledRegex = regexMatcher.CompiledRegex
 type Issue = types.Issue
 type JsonSchema = types.JsonSchema
 type SafeParseResult<T> = types.SafeParseResult<T>
+type Schema<T> = types.Schema<T>
 type StringSchema = types.StringSchema
+type WrappedSchema<T> = types.WrappedSchema<T>
 
 type StringConfig = {
 	minLength: number?,
@@ -145,6 +147,15 @@ local function buildStringSchema(config: StringConfig): StringSchema
 		end,
 		check = function(_self: StringSchema, value: unknown): { Issue }
 			return validate(value)
+		end,
+		optional = function(self: StringSchema): WrappedSchema<string?>
+			return schemaBase.optional(self)
+		end,
+		nullable = function(self: StringSchema): WrappedSchema<string?>
+			return schemaBase.nullable(self)
+		end,
+		default = function(self: StringSchema, defaultValue: string): Schema<string>
+			return schemaBase.default(self, defaultValue)
 		end,
 		min = function(_self: StringSchema, length: number): StringSchema
 			local bound = assertNonNegativeInteger(length, "min")

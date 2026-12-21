@@ -9,6 +9,8 @@ type Issue = types.Issue
 type JsonSchema = types.JsonSchema
 type NumberSchema = types.NumberSchema
 type SafeParseResult<T> = types.SafeParseResult<T>
+type Schema<T> = types.Schema<T>
+type WrappedSchema<T> = types.WrappedSchema<T>
 
 type NumberConfig = {
 	isInteger: boolean,
@@ -210,6 +212,15 @@ local function buildNumberSchema(config: NumberConfig): NumberSchema
 		end,
 		check = function(_self: NumberSchema, value: unknown): { Issue }
 			return validate(value)
+		end,
+		optional = function(self: NumberSchema): WrappedSchema<number?>
+			return schemaBase.optional(self)
+		end,
+		nullable = function(self: NumberSchema): WrappedSchema<number?>
+			return schemaBase.nullable(self)
+		end,
+		default = function(self: NumberSchema, defaultValue: number): Schema<number>
+			return schemaBase.default(self, defaultValue)
 		end,
 		min = function(_self: NumberSchema, minimum: number): NumberSchema
 			local bound = assertFiniteNumber(minimum, "min")
