@@ -2,15 +2,24 @@
 
 Rime 0.1.0 is a zero-dependency Luau schema validation library modeled on Zod that maintains a frozen JSON Schema 2020-12 definition table on every schema and provides `rime.fromJsonSchema` to compile decoded JSON Schema Draft 2020-12 documents into frozen validators.
 
-The core library uses only standard Luau primitives without host-specific imports or Roblox globals, so it runs identically on Roblox, Lune, and Lute. It targets strict Luau type checking under the new type solver with zero type errors and zero lint warnings.
+The core library uses only standard Luau primitives without host-specific imports or Roblox globals, so it runs identically on Roblox, Lune, and Lute. It targets strict Luau type checking under the new type solver with zero type errors and zero lint warnings. Filesystem and canonical JSON operations for Lune and Lute are shipped separately in the `rime/rime_fs` companion package (`0.1.0`) so Roblox consumers depending on core Rime never pull in incompatible runtime modules.
 
 ## Package Metadata
+
+### Core Library (`rime/rime`)
 
 - **Scope / Name:** `rime/rime`
 - **Version:** `0.1.0`
 - **License:** MIT
 - **Target:** Pure Luau (`luau`)
 - **Dependencies:** None
+
+### Companion Package (`rime/rime_fs`)
+
+- **Scope / Name:** `rime/rime_fs` (`rime_fs` under the `rime` pesde scope)
+- **Version:** `0.1.0`
+- **Runtimes:** Lune and Lute only
+- **Dependencies:** `rime/rime` (`^0.1.0`)
 
 ## Immutability and Value Cloning
 
@@ -289,7 +298,7 @@ Every schema — primitive, structural, or already wrapped — exposes `:optiona
 
 Compiles an already-decoded JSON Schema Draft 2020-12 table (`JsonSchema`) or boolean (`true` / `false`) into a frozen `Schema<any>`.
 
-- **Input scope:** Accepts only already-decoded Luau tables or booleans. Raw JSON text parsing, schema serialization, and file reading or writing are not included.
+- **Input scope:** Accepts only already-decoded Luau tables or booleans. For loading JSON Schema 2020-12 files from disk, canonical JSON serialization, writing schema files, and byte-level drift checking on Lune and Lute, see [Companion Package: `rime/rime_fs`](#companion-package-rimerime_fs).
 - **Options default:** `options` defaults to `nil` (no external schema documents registered). When provided, only the `documents` key (`({ JsonSchema } | { [string]: JsonSchemaDocument })?`, defaulting to `nil`) is permitted.
 - **Normalized definitions:** Boolean root schemas expose a normalized frozen table on `schema.definition`: `{}` for `true` and `{ ["not"] = {} }` for `false`.
 - **Immutability and cloning:** Mutating caller inputs after loading does not affect validation, and `parse` / `safeParse` deep-clone returned tables.
@@ -538,6 +547,119 @@ The `rime` module exports twenty types directly:
 - `StringSchema` — String schema type with length, regex, and wrapper methods.
 - `WrappedSchema<T>` — Wrapped schema contract with `definition`, `parse`, `safeParse`, `check`, `:optional`, `:nullable`, and `:default`.
 
+## Companion Package: `rime/rime_fs`
+
+`rime/rime_fs` (`0.1.0`) is a standalone companion Luau package under the `rime` pesde scope for loading, canonically encoding, writing, and verifying JSON Schema 2020-12 files on Lune and Lute. Shipping these operations in a companion package keeps core `rime/rime` completely free of runtime calls so Roblox consumers never pull in incompatible filesystem modules.
+
+### Runtime Support, Resolution, and Immutability
+
+- **Supported runtimes:** Supports only Lune and Lute. Runtime detection and all host filesystem and JSON bindings are isolated behind an internal adapter using protected dynamic loading. Running filesystem or JSON decoding operations on another runtime raises an error.
+- **Core Rime resolution:** The companion package declares a standard pesde dependency on core Rime (`^0.1.0`). At runtime, it tries the package-local installed dependency first before falling back to the repository core library, allowing use both when installed through pesde and directly inside a freshly cloned monorepo checkout prior to publishing.
+- **Immutability:** The exported `rime_fs` package table is frozen (`table.freeze`) and cannot be modified at runtime.
+- **Cross-runtime JSON `null` normalization:** Decoded JSON `null` values normalize to Luau `nil` across both runtimes, removing Lute `null` sentinels and non-primitive marker keys so decoded structures match Lune plain tables identically.
+
+### Usage Example
+
+```luau
+--!strict
+
+local rime = require("@pkg/rime")
+local rimeFs = require("@pkg/rime_fs")
+
+-- Load a primary schema file with no auxiliary documents
+local userFromDisk = rimeFs.load("schemas/user.json")
+
+-- Load with an ordered list of $id-bearing auxiliary schema files
+local orderFromDisk = rimeFs.load("schemas/order.json", {
+	documents = { "schemas/item.json" },
+})
+
+-- Load with a retrieval-URI-to-path map (loaded in sorted URI key order)
+local mappedFromDisk = rimeFs.load("schemas/order.json", {
+	documents = {
+		["https://example.com/schemas/item.json"] = "schemas/item.json",
+	},
+})
+
+-- Encode, emit, and verify a Rime schema definition on disk
+local userSchema = rime.object({
+	username = rime.string():min(3):max(20),
+	age = rime.integer():min(0):optional(),
+})
+
+local jsonText = rimeFs.encode(userSchema)
+rimeFs.emit(userSchema, "schemas/user.json")
+local matchesDisk = rimeFs.matches(userSchema, "schemas/user.json") -- true
+```
+
+### API Reference
+
+| Function | Signature | Default | Description |
+| --- | --- | --- | --- |
+| `rimeFs.load` | `(path: string, options?: LoadOptions) -> Schema<any>` | `options` omitted (primary file only) | Reads, decodes, normalizes, and compiles a JSON Schema 2020-12 file (and optional auxiliary files) into a frozen Rime validator. |
+| `rimeFs.encode` | `(schema: AnySchema) -> string` | None | Encodes `schema.definition` into deterministic, canonical JSON text. |
+| `rimeFs.emit` | `(schema: AnySchema, path: string) -> ()` | None | Writes the exact canonical JSON bytes from `encode(schema)` directly to `path`. |
+| `rimeFs.matches` | `(schema: AnySchema, path: string) -> boolean` | None | Checks byte-for-byte whether the file on disk at `path` matches `encode(schema)`. |
+
+#### `rimeFs.load(path: string, options: LoadOptions?) -> Schema<any>`
+
+Reads a JSON Schema 2020-12 file from disk, decodes its JSON content, and compiles it into a frozen `Schema<any>` validator exposing `definition`, `parse`, `safeParse`, `check`, `optional`, `nullable`, and `default`.
+
+- **Default:** When `options` is omitted (`nil`), loads only the primary schema file at `path` with no auxiliary documents.
+- **Path validation:** Requires `path` to be a non-empty string.
+- **Options validation:** When provided, `options` must be a plain string-keyed table allowing only the `documents` key (defaulting to omitted).
+- **Auxiliary documents (`options.documents`):** Accepts either:
+  - a dense 1-based array of non-empty file path strings (for self-identifying auxiliary schemas carrying an internal `$id`), loaded in list order; or
+  - a string-keyed lookup table mapping retrieval URIs to non-empty file path strings (for auxiliary schemas identified by retrieval URI), with lookup keys sorted before loading so file reading and error reporting stay deterministic.
+- **Null normalization:** Decoded JSON `null` values normalize to Luau `nil` on both Lune and Lute, stripping Lute `null` sentinels and non-primitive marker keys so decoded structures match Lune plain tables.
+- **Error diagnostics:** Missing or unreadable files, invalid JSON syntax, and schema compilation failures throw errors that include the failing file path (including auxiliary document paths) and preserve underlying diagnostic details.
+
+#### `rimeFs.encode(schema: AnySchema) -> string`
+
+Serializes `schema.definition` to deterministic, canonical JSON text using a dedicated canonical encoder rather than delegating to Lune or Lute built-in JSON encoders.
+
+- **Default:** None; `schema` is required.
+- **Input validation:** Requires a valid `AnySchema` table exposing a `definition` table alongside `parse`, `safeParse`, and `check` functions. Refuses non-schema values, cyclic tables, non-JSON types (`function`, `thread`, `userdata`), invalid table key types, mixed tables, sparse arrays, and non-finite numbers (`NaN`, `+inf`, `-inf`).
+- **Determinism:** Produces byte-for-byte identical output across repeated invocations and across both Lune and Lute.
+
+#### `rimeFs.emit(schema: AnySchema, path: string) -> ()`
+
+Encodes `schema` via the canonical JSON encoder and writes those exact bytes directly to `path`.
+
+- **Default:** None; both `schema` and `path` are required.
+- **Path and directory behavior:** Requires a non-empty `path` string. Writes directly without creating missing parent directories; write failures (including missing parent directories) raise an error that includes `path` and preserves underlying diagnostic details.
+
+#### `rimeFs.matches(schema: AnySchema, path: string) -> boolean`
+
+Compares the raw bytes on disk at `path` directly against `rimeFs.encode(schema)` to detect both semantic drift and formatting discrepancies.
+
+- **Default:** None; both `schema` and `path` are required.
+- **Path validation:** Requires a non-empty `path` string.
+- **Comparison behavior:** Returns `true` only when `path` is an existing file whose raw bytes match `rimeFs.encode(schema)` identically. Returns `false` if `path` is missing, is not a file, or differs by any byte (including CRLF line endings, a missing trailing LF, whitespace differences, or object key order).
+- **Read errors:** Throws an error naming `path` (and preserving underlying diagnostic details) if reading an existing file fails.
+
+### Canonical JSON Format
+
+`rimeFs.encode` and `rimeFs.emit` follow a fixed canonical JSON format so committed schema artifacts and drift checks are identical across repeated runs and both runtimes:
+
+- **Object key order:** Object keys are sorted in ascending ASCII byte order at every nesting depth.
+- **Indentation and separators:** Non-empty objects and arrays span multiple lines, indented with one tab (`\t`) per depth level, with one space after colons (`: `) and sibling items separated by a comma followed by LF (`,\n`).
+- **Line endings:** Uses LF (`\n`) line endings exclusively (never CRLF) and always ends with exactly one trailing LF.
+- **Empty tables:** Empty tables are written inline as `{}`. Because empty Luau tables carry no distinction between empty objects and empty arrays, any empty table inside a schema definition serializes as `{}`.
+- **Integers and `-0`:** Finite whole numbers with magnitude up to `2^53` (`9007199254740992`) serialize without decimal points or exponents, and negative zero (`-0`) normalizes to `0`.
+- **Floating-point numbers:** Non-integer finite numbers and finite numbers with magnitude above `2^53` serialize using the shortest of 15, 16, or 17 significant digits that round-trips identically to the IEEE 754 double value, stripping leading zeros from exponents. `NaN` and infinities are refused.
+- **Strings:** Quotation marks (`\"`), backslashes (`\\`), backspace (`\b`), form feed (`\f`), newline (`\n`), carriage return (`\r`), and tab (`\t`) use short escapes; all other ASCII control bytes (`0` through `31`) use lowercase four-digit hex Unicode escapes (`\u00xx`); higher UTF-8 bytes are kept unescaped.
+
+### Interfaces and Types
+
+- `LoadOptions` — Table with an optional `documents` field (omitted by default) holding either an ordered path list (`{ string }`) or a map from retrieval URIs to file paths (`{ [string]: string }`).
+- `AnySchema` — Table exposing a `definition` table alongside `parse`, `safeParse`, and `check` functions.
+- `Schema<T>` — Compiled Rime schema exposing `definition`, `parse`, `safeParse`, `check`, `optional`, `nullable`, and `default`.
+
+### Error Reporting
+
+All errors caused by missing or unreadable files, write failures, invalid JSON syntax, or schema compilation failures include the failing file path (including auxiliary document paths passed via `options.documents`) and preserve the underlying diagnostic details.
+
 ## Conformance
 
 Rime is verified against the non-optional Draft 2020-12 cases of the official JSON Schema Test Suite (2,201 evaluated tests), producing identical counts on both Lune and Lute:
@@ -622,7 +744,12 @@ Every excluded test is tracked explicitly for one of three deliberate design lim
 - **Strip and loose modes share JSON Schema output:** Both default strip mode and `:loose()` mode omit `additionalProperties` from `definition`, leaving the two behaviors indistinguishable in exported schema metadata.
 - **Deferred builder and validation features:** Builder-side tagged unions, intersections, key-value records, fixed tuples, recursive builder definitions, object shape helpers (picking, omitting, extending), custom refinements (`refine`), output transformations (`transform`), built-in string formats, and custom error messages remain deferred to future releases.
 - **Deferred Draft 2020-12 keywords in `rime.fromJsonSchema`:** Fourteen Draft 2020-12 keywords — `$anchor`, `$dynamicAnchor`, `$dynamicRef`, `$vocabulary`, `contentEncoding`, `contentMediaType`, `contentSchema`, `dependentRequired`, `dependentSchemas`, `format`, `maxContains`, `minContains`, `unevaluatedItems`, and `unevaluatedProperties` — are not implemented and are refused by name at load time. Format assertion semantics and optional conformance suite cases also remain deferred.
-- **No JSON text parsing, serialization, or file I/O:** `rime.fromJsonSchema` accepts only already-decoded Luau tables or booleans; loading schemas from files, parsing raw JSON text, and serializing schemas to JSON strings are deferred to a separate package.
+- **No JSON text parsing, serialization, or file I/O in core `rime/rime`:** `rime.fromJsonSchema` accepts only already-decoded Luau tables or booleans so core Rime stays runtime-free for Roblox consumers. File loading, canonical JSON serialization, writing, and drift checking on Lune and Lute are provided by the separate `rime/rime_fs` companion package.
+- **Lune and Lute only for `rime/rime_fs`:** Filesystem and JSON decoding operations in `rime/rime_fs` support only Lune and Lute and raise an error on other runtimes (including Roblox).
+- **Empty tables serialize as `{}` in `rime/rime_fs`:** Because empty Luau tables carry no array marker, any empty array inside a schema definition serializes as an empty JSON object (`{}`) in `rimeFs.encode` and `rimeFs.emit`; distinguishing empty arrays from empty objects would require an explicit convention.
+- **No automatic parent-directory creation in `rimeFs.emit`:** Calling `rimeFs.emit` on a path whose parent directories do not exist fails rather than creating intermediate directories automatically.
+- **Deferred registry publishing and untested installation overrides:** Publishing both core `rime/rime` and `rime/rime_fs` to a pesde registry is deferred, so consumer installation from a registry has not yet been verified end-to-end. Because `rime_fs` declares a `^0.1.0` registry dependency while resolving the package-local dependency folder before falling back to the repository core library at runtime, alternative consumer installation layouts and local workspace overrides remain untested.
+- **Deferred ecosystem tooling:** Luau type generation from schemas, file watching, glob matching, and a command-line interface remain deferred to future packages.
 - **IEEE 754 double-precision numeric limits:** Numeric validation remains bounded by Luau's IEEE 754 double-precision number type, including exactness of integers exceeding 53-bit precision.
 - **No regex flags:** Patterns always match case-sensitively with single-line `^`/`$` semantics.
 - **No JSON `null` sentinel in Luau tables:** Because Luau tables omit `nil` entries and array iteration stops at `nil` holes, no sentinel representation has been decided for JSON `null` inside table fields. As a result, `rime.enum` only accepts strings, finite numbers, and booleans; `rime.literal(nil).definition` emits `{ type = "null" }` instead of `{ const = nil }`; and in `rime.fromJsonSchema`, JSON `null` cannot be stored as a table-valued `const` or inside an `enum` list, nor can object fields set to `nil` be distinguished from absent keys.
