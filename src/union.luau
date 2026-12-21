@@ -1,6 +1,7 @@
 --!strict
 
 local clone = require("./clone")
+local infer = require("./infer")
 local issue = require("./issue")
 local schemaBase = require("./schema")
 local types = require("./types")
@@ -11,7 +12,7 @@ type JsonSchema = types.JsonSchema
 type SafeParseResult<T> = types.SafeParseResult<T>
 type Schema<T> = types.Schema<T>
 
-local function createUnion(options: { AnySchema }): Schema<any>
+local function createUnion<Options>(options: Options): Schema<infer.InferUnion<Options>>
 	if type(options) ~= "table" then
 		error("union expects a non-empty list of schemas", 2)
 	end
@@ -34,8 +35,9 @@ local function createUnion(options: { AnySchema }): Schema<any>
 
 	local copiedOptions: { AnySchema } = {}
 	local anyOf: { JsonSchema } = {}
+	local rawOptions = options :: { [number]: any }
 	for idx = 1, count do
-		local option = options[idx]
+		local option = rawOptions[idx]
 		if not schemaBase.isSchema(option) then
 			error("union option " .. tostring(idx) .. " must be a schema", 2)
 		end

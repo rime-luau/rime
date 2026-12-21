@@ -1,6 +1,7 @@
 --!strict
 
 local clone = require("./clone")
+local infer = require("./infer")
 local issue = require("./issue")
 local schemaBase = require("./schema")
 local types = require("./types")
@@ -271,16 +272,16 @@ local function buildArraySchema<T>(config: ArrayConfig<T>): ArraySchema<T>
 	return schema
 end
 
-local function createArray<T>(item: SchemaLike<T>): ArraySchema<T>
+local function createArray<Item>(item: Item): ArraySchema<infer.Infer<Item>>
 	if not schemaBase.isSchema(item) then
 		error("array expects an item schema", 2)
 	end
-	local initialConfig: ArrayConfig<T> = {
-		item = item,
+	local initialConfig: ArrayConfig<any> = {
+		item = item :: any,
 		minItems = nil,
 		maxItems = nil,
 	}
-	return buildArraySchema(initialConfig)
+	return buildArraySchema(initialConfig) :: any
 end
 
 return createArray

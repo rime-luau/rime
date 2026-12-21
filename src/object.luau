@@ -1,6 +1,7 @@
 --!strict
 
 local clone = require("./clone")
+local infer = require("./infer")
 local issue = require("./issue")
 local schemaBase = require("./schema")
 local types = require("./types")
@@ -8,7 +9,8 @@ local types = require("./types")
 type AnySchema = types.AnySchema
 type Issue = types.Issue
 type JsonSchema = types.JsonSchema
-type ObjectSchema = types.ObjectSchema
+type LooseObjectSchema<T = any> = types.LooseObjectSchema<T>
+type ObjectSchema<T = any> = types.ObjectSchema<T>
 type ObjectShape = types.ObjectShape
 type SafeParseResult<T> = types.SafeParseResult<T>
 type Schema<T> = types.Schema<T>
@@ -244,19 +246,19 @@ local function buildObjectSchema(config: ObjectConfig): ObjectSchema
 				mode = "strict",
 			})
 		end,
-		loose = function(_self: any): ObjectSchema
+		loose = function(_self: any): LooseObjectSchema<infer.LooseObject<{ [string]: any }>>
 			return buildObjectSchema({
 				shape = config.shape,
 				keys = config.keys,
 				mode = "loose",
-			})
+			}) :: any
 		end,
 	})
 
 	return schema
 end
 
-local function createObject(shape: ObjectShape): ObjectSchema
+local function createObject<Shape>(shape: Shape): ObjectSchema<infer.InferObject<Shape>>
 	if type(shape) ~= "table" then
 		error("object expects a table mapping string keys to schemas", 2)
 	end
@@ -279,7 +281,7 @@ local function createObject(shape: ObjectShape): ObjectSchema
 		shape = copiedShape,
 		keys = keys,
 		mode = "strip",
-	})
+	}) :: any
 end
 
 return createObject

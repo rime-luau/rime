@@ -5,6 +5,7 @@ local createArray = require("@self/array")
 local createBoolean = require("@self/boolean")
 local createEnum = require("@self/enum")
 local loadFromJsonSchema = require("@self/from_json_schema")
+local infer = require("@self/infer")
 local createLiteral = require("@self/literal")
 local createNever = require("@self/never")
 local createNull = require("@self/null")
@@ -15,6 +16,7 @@ local types = require("@self/types")
 local createUnion = require("@self/union")
 local createUnknown = require("@self/unknown")
 
+export type Infer<S> = infer.Infer<S>
 export type PathSegment = types.PathSegment
 export type IssueCode = types.IssueCode
 export type Issue = types.Issue
@@ -33,7 +35,8 @@ export type Schema<T> = types.Schema<T>
 export type StringSchema = types.StringSchema
 export type NumberSchema = types.NumberSchema
 export type ObjectShape = types.ObjectShape
-export type ObjectSchema = types.ObjectSchema
+export type LooseObjectSchema<T = any> = types.LooseObjectSchema<T>
+export type ObjectSchema<T = any> = types.ObjectSchema<T>
 export type ArraySchema<T> = types.ArraySchema<T>
 
 --[=[
@@ -142,7 +145,7 @@ end
 	Returns an ObjectSchema supporting `:strict()` and `:loose()`; by default unknown keys are stripped on parse.
 	Refuses non-table shapes, non-string shape keys, or non-schema entries at build time, and refuses non-object tables, missing required keys, failing properties, or (when strict) unknown keys when parsed.
 ]=]
-local function objectSchema(shape: ObjectShape): ObjectSchema
+local function objectSchema<Shape>(shape: Shape): ObjectSchema<infer.InferObject<Shape>>
 	return createObject(shape)
 end
 
@@ -152,17 +155,17 @@ end
 	Returns an ArraySchema<T> supporting `:min(n)`, `:max(n)`, `:length(n)`, and `:nonempty()`.
 	Refuses non-schema items and negative/non-integer bounds at build time, and refuses non-tables, tables with non-index keys, arrays with nil holes, out-of-range lengths, and failing items when parsed.
 ]=]
-local function arraySchema<T>(item: SchemaLike<T>): ArraySchema<T>
+local function arraySchema<Item>(item: Item): ArraySchema<infer.Infer<Item>>
 	return createArray(item)
 end
 
 --[=[
 	Creates a union schema with JSON Schema `{ anyOf = { ... } }`.
 	Takes a non-empty contiguous list of schemas.
-	Returns a Schema<any> whose first matching option wins and produces the parsed value.
+	Returns a Schema<T> whose first matching option wins and produces the parsed value.
 	Refuses empty lists, sparse lists, or non-schema entries at build time, and reports one `invalid_union` issue carrying each option's issues when no option matches.
 ]=]
-local function unionSchema(options: { AnySchema }): Schema<any>
+local function unionSchema<Options>(options: Options): Schema<infer.InferUnion<Options>>
 	return createUnion(options)
 end
 

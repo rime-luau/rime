@@ -1,5 +1,9 @@
 --!strict
 
+local infer = require("./infer")
+
+export type Infer<S> = infer.Infer<S>
+
 export type PathSegment = string | number
 
 export type IssueCode =
@@ -119,16 +123,28 @@ export type NumberSchema = {
 
 export type ObjectShape = { [string]: AnySchema }
 
-export type ObjectSchema = {
+export type LooseObjectSchema<T = any> = {
 	read definition: JsonSchema,
-	read parse: (self: any, value: unknown) -> { [string]: any },
-	read safeParse: (self: any, value: unknown) -> SafeParseResult<{ [string]: any }>,
+	read parse: (self: any, value: unknown) -> T,
+	read safeParse: (self: any, value: unknown) -> SafeParseResult<T>,
 	read check: (self: any, value: unknown) -> { Issue },
-	read optional: (self: any) -> WrappedSchema<{ [string]: any }?>,
-	read nullable: (self: any) -> WrappedSchema<{ [string]: any }?>,
-	read default: (self: any, value: { [string]: any }) -> Schema<{ [string]: any }>,
-	read strict: (self: any) -> ObjectSchema,
-	read loose: (self: any) -> ObjectSchema,
+	read optional: (self: any) -> WrappedSchema<T?>,
+	read nullable: (self: any) -> WrappedSchema<T?>,
+	read default: (self: any, value: T) -> Schema<T>,
+	read strict: (self: any) -> LooseObjectSchema<T>,
+	read loose: (self: any) -> LooseObjectSchema<T>,
+}
+
+export type ObjectSchema<T = any> = {
+	read definition: JsonSchema,
+	read parse: (self: any, value: unknown) -> T,
+	read safeParse: (self: any, value: unknown) -> SafeParseResult<T>,
+	read check: (self: any, value: unknown) -> { Issue },
+	read optional: (self: any) -> WrappedSchema<T?>,
+	read nullable: (self: any) -> WrappedSchema<T?>,
+	read default: (self: any, value: T) -> Schema<T>,
+	read strict: (self: any) -> ObjectSchema<T>,
+	read loose: (self: any) -> LooseObjectSchema<infer.LooseObject<T>>,
 }
 
 export type ArraySchema<T> = {
