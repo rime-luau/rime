@@ -32,13 +32,13 @@ export type ParseError = {
 }
 
 export type SafeParseSuccess<T> = {
-	success: true,
-	data: T,
+	read success: true,
+	read data: T,
 }
 
 export type SafeParseFailure = {
-	success: false,
-	issues: { Issue },
+	read success: false,
+	read issues: { Issue },
 }
 
 export type SafeParseResult<T> = SafeParseSuccess<T> | SafeParseFailure
@@ -48,7 +48,7 @@ export type JsonSchema = { [string]: any }
 export type JsonSchemaDocument = JsonSchema | boolean
 
 export type FromJsonSchemaOptions = {
-	documents: ({ JsonSchema } | { [string]: JsonSchemaDocument })?,
+	read documents: ({ JsonSchema } | { [string]: JsonSchemaDocument })?,
 }
 
 export type LiteralValue = string | number | boolean | nil
