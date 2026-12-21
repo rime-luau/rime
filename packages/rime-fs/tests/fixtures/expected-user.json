@@ -1,0 +1,37 @@
+{
+	"additionalProperties": false,
+	"properties": {
+		"active": {
+			"default": true,
+			"type": "boolean"
+		},
+		"age": {
+			"minimum": 0,
+			"type": "integer"
+		},
+		"meta": {},
+		"score": {
+			"multipleOf": 0.25,
+			"type": "number"
+		},
+		"tags": {
+			"items": {
+				"type": "string"
+			},
+			"minItems": 1,
+			"type": "array"
+		},
+		"username": {
+			"maxLength": 20,
+			"minLength": 3,
+			"type": "string"
+		}
+	},
+	"required": [
+		"age",
+		"score",
+		"tags",
+		"username"
+	],
+	"type": "object"
+}

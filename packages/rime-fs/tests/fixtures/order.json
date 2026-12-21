@@ -1,0 +1,22 @@
+{
+	"$id": "https://example.com/schemas/order.json",
+	"additionalProperties": false,
+	"properties": {
+		"id": {
+			"minimum": 1,
+			"type": "integer"
+		},
+		"items": {
+			"items": {
+				"$ref": "item.json"
+			},
+			"minItems": 1,
+			"type": "array"
+		}
+	},
+	"required": [
+		"id",
+		"items"
+	],
+	"type": "object"
+}

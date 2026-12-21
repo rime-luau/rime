@@ -1,0 +1,18 @@
+{
+	"additionalProperties": false,
+	"properties": {
+		"qty": {
+			"minimum": 1,
+			"type": "integer"
+		},
+		"sku": {
+			"pattern": "^[A-Z0-9-]+$",
+			"type": "string"
+		}
+	},
+	"required": [
+		"qty",
+		"sku"
+	],
+	"type": "object"
+}
