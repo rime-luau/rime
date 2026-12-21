@@ -1,6 +1,6 @@
 # Rime
 
-Zero-dependency Luau schema validation modeled on Zod, with a frozen JSON Schema 2020-12 definition table on every schema.
+Zero-dependency Luau schema validation modeled on Zod, with a frozen JSON Schema 2020-12 definition table on every schema and `rime.fromJsonSchema` to compile decoded JSON Schema 2020-12 documents into frozen validators.
 
 Rime 0.1.0 is pure Luau with no host-specific imports or Roblox globals. It runs identically on Roblox, Lune, and Lute, and passes strict Luau type checking under the new type solver.
 
@@ -82,30 +82,79 @@ print(userSchema.definition.required[1]) -- "username"
 
 Every primitive, structural, and wrapped schema supports `:optional()`, `:nullable()`, and `:default(value)`.
 
+## Loading JSON Schema 2020-12
+
+Use `rime.fromJsonSchema(document, options?)` to compile an already-decoded JSON Schema Draft 2020-12 table or boolean (`true` / `false`) into a frozen `Schema<any>`:
+
+```luau
+--!strict
+
+local rime = require("@pkg/rime")
+
+local orderSchema = rime.fromJsonSchema({
+	["$id"] = "https://example.com/schemas/order.json",
+	type = "object",
+	properties = {
+		id = { type = "integer", minimum = 1 },
+		items = {
+			type = "array",
+			minItems = 1,
+			uniqueItems = true,
+			items = { ["$ref"] = "item.json" },
+		},
+	},
+	required = { "id", "items" },
+	additionalProperties = false,
+}, {
+	documents = {
+		{
+			["$id"] = "https://example.com/schemas/item.json",
+			type = "object",
+			properties = {
+				sku = { type = "string", pattern = "^[A-Z0-9-]+$" },
+				qty = { type = "integer", minimum = 1 },
+			},
+			required = { "sku", "qty" },
+		},
+	},
+})
+
+local result = orderSchema:safeParse({
+	id = 42,
+	items = { { sku = "BOOK-1", qty = 2 } },
+})
+```
+
+- **Draft 2020-12 coverage:** Supports boolean schemas, single and multi-type checks, structural `const` and `enum` equality, UTF-8 string lengths and patterns, finite numeric ranges and decimal `multipleOf`, object properties, `patternProperties`, `additionalProperties`, `propertyNames`, property counts, tuple `prefixItems`, `items`, array bounds, `uniqueItems`, `contains`, combinators (`allOf`, `anyOf`, `oneOf`, `not`), conditionals (`if` / `then` / `else`), local/embedded/cross-document `$ref` with sibling keywords, recursive definitions, and passive shape-checked annotations.
+- **Strict load-time checks:** Enforces a fixed Draft 2020-12 keyword allowlist, compiles regexes and resolves references eagerly, and throws at load time citing the offending JSON Pointer on malformed or unsupported schemas.
+- **Round-trip fidelity:** Every Rime builder schema's `.definition` round-trips through `rime.fromJsonSchema` with matching acceptance behavior.
+
 ## Core Guarantees
 
-- **Immutable by construction:** The root `rime` module, every schema object, and every `schema.definition` table are deeply frozen. Chaining a check, object mode, or wrapper always returns a new frozen schema and never mutates the original.
-- **Caller inputs stay untouched:** Parsing always produces fresh tables without mutating caller inputs (including object outputs, deep-cloned unknown keys in `:loose()` mode, array outputs, and fresh deep clones for `:default(...)` on every `nil` parse). `check` validates and reports issues only, without mutating inputs or inserting defaults.
-- **All constraint failures reported together:** A base type mismatch stops immediately with one `invalid_type` issue. Once the base type matches, every attached constraint runs and all failures are returned together with full nested `path` and RFC 6901 `schemaPath` pointers. Failed unions emit a single `invalid_union` issue carrying per-branch issue arrays in `errors`.
+- **Immutable by construction:** The root `rime` module, every schema object (including schemas loaded via `rime.fromJsonSchema`), and every `schema.definition` table are deeply frozen. Chaining a check, object mode, or wrapper always returns a new frozen schema and never mutates the original, and mutating caller schema tables after loading never affects validation.
+- **Caller inputs stay untouched:** Parsing always produces fresh tables without mutating caller inputs (including object outputs, deep-cloned unknown keys in `:loose()` mode, array outputs, deep-cloned tables returned from `rime.fromJsonSchema` validators, and fresh deep clones for `:default(...)` on every `nil` parse). `check` validates and reports issues only, without mutating inputs or inserting defaults.
+- **All constraint failures reported together:** A base type mismatch stops immediately with one `invalid_type` issue. Once the base type matches, every attached constraint runs and all failures are returned together with full nested `path` and RFC 6901 `schemaPath` pointers. Failed unions (`rime.union`, `anyOf`, and zero-match `oneOf`) emit a single `invalid_union` issue carrying per-branch issue arrays in `errors`, while multi-match `oneOf` failures list every matching branch location in the issue message.
 - **Structured errors:** `parse` raises a `RimeError` table with `name`, `issues`, `message`, and a `__tostring` metamethod, so callers catching errors via `pcall` can inspect individual issues while logs still render a readable sentence.
-- **Portable regular expressions:** `StringSchema:regex` uses a built-in ECMA-262 subset matcher with visited-state memoization to prevent catastrophic backtracking, and rejects unsupported regex syntax at build time with named errors.
+- **Portable regular expressions:** `StringSchema:regex`, `pattern`, and `patternProperties` use a built-in ECMA-262 subset matcher with visited-state memoization to prevent catastrophic backtracking, and reject unsupported regex syntax at build or load time with named errors.
 
 ## Documentation
 
 See the [API Reference](docs/reference.md) for complete documentation of:
 
 - Every primitive builder, structural builder (`object`, `array`, `union`), universal wrapper (`optional`, `nullable`, `default`), chained check, and JSON Schema 2020-12 output
+- `rime.fromJsonSchema`, supported and refused Draft 2020-12 keywords, `$ref` and `options.documents` resolution, recursion handling, and passive annotations
 - Luau table classification rules, unknown-key modes, wrapper chaining semantics, numeric precision rules (including decimal `multipleOf` evaluation), and UTF-8 string length counting
 - The supported and refused ECMA-262 regular expression subset
-- Issue records (including nested `path` and union `errors`), issue codes, RFC 6901 JSON Pointer `schemaPath` rules, and `RimeError`
+- Issue records (including nested `path` and union `errors`), issue codes (`not_unique`, `invalid_contains`, `invalid_not`, and core codes), RFC 6901 JSON Pointer `schemaPath` rules, and `RimeError`
 - All exported Luau types and known limitations
 
 ## Current Scope
 
-Rime supports primitive schemas, string and numeric refinements, portable regex matching, structural schemas (`object`, `array`, `union`), universal wrappers (`optional`, `nullable`, `default`), and eager JSON Schema 2020-12 definitions. The following are not yet included:
+Rime supports primitive schemas, string and numeric refinements, portable regex matching, structural schemas (`object`, `array`, `union`), universal wrappers (`optional`, `nullable`, `default`), eager JSON Schema 2020-12 definitions, and compiling decoded JSON Schema Draft 2020-12 tables or booleans via `rime.fromJsonSchema`. The following are not yet included:
 
-- Additional structural features: tagged unions, intersections, key-value records, fixed tuples, recursive definitions, and object shape helpers (picking, omitting, extending).
+- Additional builder-side structural features: tagged unions, intersections, key-value records, fixed tuples, recursive builder definitions, and object shape helpers (picking, omitting, extending).
 - Custom validation hooks (`refine`), output transformations (`transform`), built-in string formats, and custom error messages.
-- External JSON Schema import/export and JSON Schema Test Suite conformance tooling.
+- Deferred Draft 2020-12 keywords in `rime.fromJsonSchema` (refused as unknown at load time): `$anchor`, `$dynamicRef`, `dependentRequired`, `dependentSchemas`, `format`, `maxContains`, `minContains`, `unevaluatedItems`, and `unevaluatedProperties`.
+- Raw JSON text parsing, schema serialization to JSON strings, file I/O, and official JSON Schema 2020-12 Test Suite conformance verification.
 - Regular expression flags (such as case-insensitive or multiline mode); patterns match case-sensitively with single-line anchor semantics.
-- Including `nil` inside `rime.enum(...)` (Luau array iteration stops at `nil` holes).
+- A sentinel representation for JSON `null` inside Luau table fields (such as a `null` `const`, `nil` entries inside `rime.enum(...)` or `enum` arrays, or distinguishing explicit `null` object properties from omitted required keys).
