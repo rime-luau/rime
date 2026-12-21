@@ -40,7 +40,14 @@ local function isMultipleOf(num: number, step: number): boolean
 	end
 
 	local quotient = num / step
-	return math.abs(quotient - math.floor(quotient + 0.5)) <= 1e-9
+	if not value.isFiniteNumber(quotient) then
+		return false
+	end
+	local nearest = math.floor(quotient + 0.5)
+	if nearest == 0 then
+		return false
+	end
+	return math.abs(quotient - nearest) <= 1e-9
 end
 
 local function compileNumbers(ctx: CompileContext): CheckFn?

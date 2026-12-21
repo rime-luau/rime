@@ -135,6 +135,93 @@ local function scanEmbeddedIds(
 	end
 end
 
+local function registerUriAlias(
+	registry: SchemaRegistry,
+	aliasUri: string,
+	resource: SchemaResource,
+	location: string
+): ()
+	local existing = registry.byUri[aliasUri]
+	if existing ~= nil and existing.root ~= resource.root then
+		context.schemaError(location, 'duplicate "$id" "' .. aliasUri .. '"')
+	end
+	registry.byUri[aliasUri] = resource
+end
+
+local function registerExternalDocuments(
+	registry: SchemaRegistry,
+	docs: unknown,
+	layout: SubschemaLayout
+): ()
+	local count = value.inspectArray(docs)
+	if count ~= nil then
+		local docList = docs :: { JsonSchema }
+		for idx = 1, count do
+			local extDoc = docList[idx]
+			local docLabel = "options.documents[" .. tostring(idx) .. "]"
+			if not value.isPlainObject(extDoc) then
+				error("Schema error: " .. docLabel .. " must be a schema object", 0)
+			end
+
+			local rawExtId = extDoc["$id"]
+			if rawExtId == nil then
+				error("Schema error: " .. docLabel .. ' must define a non-empty string "$id"', 0)
+			end
+			local extId = validateIdValue(rawExtId, docLabel .. "/$id")
+			local extResource: SchemaResource = {
+				root = extDoc,
+				baseUri = extId,
+				isRoot = false,
+			}
+			registerResource(registry, extResource, docLabel .. "/$id")
+			scanEmbeddedIds(registry, extDoc, extResource, {}, true, {}, layout)
+		end
+		return
+	end
+
+	if not value.isPlainObject(docs) then
+		error("Schema error: options.documents must be an array or URI map of schemas", 0)
+	end
+
+	local docMap = docs :: { [string]: any }
+	for _, retrievalUri in ipairs(context.sortedKeys(docMap)) do
+		local docLabel = 'options.documents["' .. retrievalUri .. '"]'
+		local validRetrievalUri = validateIdValue(retrievalUri, docLabel)
+		local rawExtDoc: unknown = docMap[retrievalUri]
+		local extDoc: JsonSchemaDocument = false
+		local extTbl: JsonSchema? = nil
+		local baseUri = validRetrievalUri
+
+		if type(rawExtDoc) == "boolean" then
+			extDoc = rawExtDoc
+		elseif value.isPlainObject(rawExtDoc) then
+			local tbl = rawExtDoc :: JsonSchema
+			extTbl = tbl
+			extDoc = tbl
+			local rawExtId = tbl["$id"]
+			if rawExtId ~= nil then
+				local extId = validateIdValue(rawExtId, docLabel .. "/$id")
+				baseUri = uri.resolveUri(validRetrievalUri, extId)
+			end
+		else
+			error("Schema error: " .. docLabel .. " must be a boolean or a schema object", 0)
+		end
+
+		local extResource: SchemaResource = {
+			root = extDoc,
+			baseUri = baseUri,
+			isRoot = false,
+		}
+		registerResource(registry, extResource, docLabel .. "/$id")
+		if validRetrievalUri ~= baseUri then
+			registerUriAlias(registry, validRetrievalUri, extResource, docLabel)
+		end
+		if extTbl ~= nil then
+			scanEmbeddedIds(registry, extTbl, extResource, {}, true, {}, layout)
+		end
+	end
+end
+
 local function createRegistry(
 	rootDoc: JsonSchemaDocument,
 	options: FromJsonSchemaOptions?,
@@ -179,36 +266,8 @@ local function createRegistry(
 			end
 		end
 
-		local docs = options.documents
-		if docs ~= nil then
-			local count = value.inspectArray(docs)
-			if count == nil then
-				error("Schema error: options.documents must be an array of schema objects", 0)
-			end
-
-			for idx = 1, count do
-				local extDoc = docs[idx]
-				local docLabel = "options.documents[" .. tostring(idx) .. "]"
-				if not value.isPlainObject(extDoc) then
-					error("Schema error: " .. docLabel .. " must be a schema object", 0)
-				end
-
-				local rawExtId = extDoc["$id"]
-				if rawExtId == nil then
-					error(
-						"Schema error: " .. docLabel .. ' must define a non-empty string "$id"',
-						0
-					)
-				end
-				local extId = validateIdValue(rawExtId, docLabel .. "/$id")
-				local extResource: SchemaResource = {
-					root = extDoc,
-					baseUri = extId,
-					isRoot = false,
-				}
-				registerResource(registry, extResource, docLabel .. "/$id")
-				scanEmbeddedIds(registry, extDoc, extResource, {}, true, {}, layout)
-			end
+		if options.documents ~= nil then
+			registerExternalDocuments(registry, options.documents, layout)
 		end
 	end
 

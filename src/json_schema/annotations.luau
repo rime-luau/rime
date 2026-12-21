@@ -2,17 +2,34 @@
 
 local context = require("./context")
 local pointer = require("./pointer")
+local types = require("../types")
+local uri = require("./uri")
 local value = require("./value")
 
 type CheckFn = context.CheckFn
 type CompileContext = context.CompileContext
+type JsonSchema = types.JsonSchema
 type KeywordFamily = context.KeywordFamily
 
 local function compileAnnotations(ctx: CompileContext): CheckFn?
 	local doc = ctx.doc
 
-	if doc["$schema"] ~= nil and type(doc["$schema"]) ~= "string" then
-		context.schemaError(ctx.kwLocation("$schema"), '"$schema" must be a string')
+	if doc["$schema"] ~= nil then
+		if type(doc["$schema"]) ~= "string" then
+			context.schemaError(ctx.kwLocation("$schema"), '"$schema" must be a string')
+		end
+		local uriPart = uri.splitRef(doc["$schema"] :: string)
+		local resolvedSchemaUri = uri.resolveUri(ctx.resource.baseUri, uriPart)
+		local metaResource = ctx.state.registry.byUri[resolvedSchemaUri]
+		if metaResource ~= nil and type(metaResource.root) == "table" then
+			local metaDoc = metaResource.root :: JsonSchema
+			if metaDoc["$vocabulary"] ~= nil then
+				context.schemaError(
+					ctx.kwLocation("$schema"),
+					'custom metaschema "$vocabulary" is not supported'
+				)
+			end
+		end
 	end
 	if doc["$id"] ~= nil then
 		local rawId = doc["$id"]

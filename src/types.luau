@@ -48,7 +48,7 @@ export type JsonSchema = { [string]: any }
 export type JsonSchemaDocument = JsonSchema | boolean
 
 export type FromJsonSchemaOptions = {
-	documents: { JsonSchema }?,
+	documents: ({ JsonSchema } | { [string]: JsonSchemaDocument })?,
 }
 
 export type LiteralValue = string | number | boolean | nil

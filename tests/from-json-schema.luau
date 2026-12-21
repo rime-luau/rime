@@ -1011,11 +1011,64 @@ local suite: harness.TestSuite = {
 						["$ref"] = "https://example.com/missing.json",
 					})
 				end, "#/$ref")
-				assertThrows(function()
+				-- Plain-name anchor ref names $anchor and its JSON Pointer
+				local anchorErr = assertThrows(function()
 					rime.fromJsonSchema({
 						["$ref"] = "#plainAnchor",
 					})
 				end, "#/$ref")
+				assertTrue(
+					string.find(tostring(anchorErr), '"$anchor"', 1, true) ~= nil,
+					"plain-name anchor error names $anchor"
+				)
+
+				-- Custom $schema metaschema declaring $vocabulary is refused naming $vocabulary
+				local customMeta: rime.JsonSchema = {
+					["$id"] = "https://example.com/meta/custom.json",
+					["$vocabulary"] = {
+						["https://json-schema.org/draft/2020-12/vocab/core"] = true,
+					},
+				}
+				local customMetaDocs: { [string]: rime.JsonSchemaDocument } = {
+					["https://example.com/meta/custom.json"] = customMeta,
+				}
+				local vocabErr = assertThrows(function()
+					rime.fromJsonSchema({
+						["$schema"] = "https://example.com/meta/custom.json",
+						type = "number",
+					}, {
+						documents = customMetaDocs,
+					})
+				end, "#/$schema")
+				assertTrue(
+					string.find(tostring(vocabErr), '"$vocabulary"', 1, true) ~= nil,
+					"custom metaschema error names $vocabulary"
+				)
+
+				-- URI-keyed external documents bind retrieval URI even when $id differs
+				local retrievalDoc: rime.JsonSchema = {
+					["$id"] = "urn:uuid:11111111-2222-3333-4444-555555555555",
+					["$defs"] = {
+						label = { type = "string" },
+					},
+					["$ref"] = "#/$defs/label",
+				}
+				local retrievalDocs: { [string]: rime.JsonSchemaDocument } = {
+					["https://example.com/retrieval.json"] = retrievalDoc,
+				}
+				local diffIdSchema = rime.fromJsonSchema({
+					["$ref"] = "https://example.com/retrieval.json",
+				}, {
+					documents = retrievalDocs,
+				})
+				assertEqual(#diffIdSchema:check("ok"), 0, "retrieval URI ref accepts string")
+				assertEqual(#diffIdSchema:check(42), 1, "retrieval URI ref rejects number")
+
+				-- multipleOf rejects tiny non-zero numbers and huge overflows cleanly
+				local multOne = rime.fromJsonSchema({ multipleOf = 1 })
+				assertEqual(#multOne:check(1e-20), 1, "1e-20 is not multiple of 1")
+				local multOverflow = rime.fromJsonSchema({ multipleOf = 0.123456789 })
+				assertEqual(#multOverflow:check(1e308), 1, "1e308 overflow is rejected")
 				assertThrows(function()
 					rime.fromJsonSchema({
 						type = "string",

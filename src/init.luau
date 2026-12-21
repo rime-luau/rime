@@ -168,7 +168,7 @@ end
 
 --[=[
 	Loads a decoded JSON Schema 2020-12 document (table or boolean) into a rime Schema<any>.
-	Takes `document` and optional `options` (`{ documents = { ... } }` of external schemas with `$id` for cross-document `$ref` resolution).
+	Takes `document` and optional `options` (`{ documents = ... }` as an array of external schemas with `$id` or a map from retrieval URI to schema for cross-document `$ref` resolution).
 	Returns a frozen Schema<any> that checks values according to the document's JSON Schema 2020-12 rules and clones table values on parse.
 	Refuses unknown keywords, malformed keyword values, unsupported regex constructs, and unresolved references at load time with errors naming the JSON Pointer of the problem.
 ]=]

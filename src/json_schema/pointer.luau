@@ -82,7 +82,7 @@ local function resolvePointer(
 	end
 
 	if string.sub(fragment, 1, 1) ~= "/" then
-		return false, nil, {}, "fragment must be a JSON Pointer starting with '/'"
+		return false, nil, {}, 'plain-name "$anchor" fragments are not supported'
 	end
 
 	local current: unknown = root

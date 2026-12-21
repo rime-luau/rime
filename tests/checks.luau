@@ -213,6 +213,10 @@ local suite: harness.TestSuite = {
 				assertTrue(decMult:safeParse(0.3).success, "0.3 is multiple of 0.1")
 				assertFalse(decMult:safeParse(0.35).success, "0.35 is not multiple of 0.1")
 
+				local unitMult = rime.number():multipleOf(1)
+				assertFalse(unitMult:safeParse(1e-20).success, "1e-20 is not a multiple of 1")
+				assertFalse(unitMult:safeParse(-1e-20).success, "-1e-20 is not a multiple of 1")
+
 				assertThrows(function()
 					rime.number():multipleOf(0)
 				end, "greater than 0")
