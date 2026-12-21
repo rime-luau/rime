@@ -1,5 +1,7 @@
 --!strict
 
+local runtime = require("./runtime")
+
 export type TestCase = {
 	name: string,
 	run: () -> (),
@@ -9,6 +11,43 @@ export type TestSuite = {
 	name: string,
 	cases: { TestCase },
 }
+
+local batchMode = false
+
+local function setBatchMode(enabled: boolean): ()
+	batchMode = enabled
+end
+
+local function isBatchMode(): boolean
+	return batchMode
+end
+
+local function runSuites(suites: { TestSuite }): ()
+	local passed = 0
+	local failed = 0
+
+	for _, suite in ipairs(suites) do
+		for _, caseItem in ipairs(suite.cases) do
+			local label = suite.name .. ": " .. caseItem.name
+			local ok, err = pcall(caseItem.run)
+			if ok then
+				passed += 1
+				runtime.writeLine("pass " .. label)
+			else
+				failed += 1
+				runtime.writeLine("FAIL " .. label .. " -- " .. tostring(err))
+			end
+		end
+	end
+
+	local total = passed + failed
+	runtime.writeLine(string.format("%d passed, %d failed (%d total)", passed, failed, total))
+
+	if failed > 0 then
+		runtime.exit(1)
+	end
+	runtime.exit(0)
+end
 
 local function formatValue(value: unknown): string
 	if type(value) == "string" then
@@ -93,4 +132,7 @@ return {
 	assertEqual = assertEqual,
 	assertDeepEqual = assertDeepEqual,
 	assertThrows = assertThrows,
+	setBatchMode = setBatchMode,
+	isBatchMode = isBatchMode,
+	runSuites = runSuites,
 }
