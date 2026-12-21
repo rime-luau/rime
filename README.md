@@ -25,13 +25,19 @@ pesde add rime/rime
 
 local rime = require("@pkg/rime")
 
-local username = rime.string():min(3):max(20):regex("^[a-z0-9_]+$")
+local userSchema = rime.object({
+	username = rime.string():min(3):max(20):regex("^[a-z0-9_]+$"),
+	tags = rime.array(rime.string()):nonempty():default({ "member" }),
+	bio = rime.string():optional(),
+})
 
--- Parse returns the validated value or raises a RimeError table
-local name = username:parse("ada_lovelace") -- "ada_lovelace"
+-- Parse returns a fresh validated table (stripping unknown keys and applying defaults)
+-- or raises a RimeError table
+local user = userSchema:parse({ username = "ada_lovelace", extra = true })
+-- { username = "ada_lovelace", tags = { "member" } }
 
 -- Safe parse returns a tagged result instead of throwing
-local result = username:safeParse("A!")
+local result = userSchema:safeParse({ username = "A!" })
 if result.success then
 	print(result.data)
 else
@@ -40,14 +46,12 @@ else
 	end
 end
 
--- Check returns the list of issues directly (empty table when valid)
-local issues = username:check("ada_lovelace") -- {}
+-- Check returns the list of issues directly without mutating inputs or inserting defaults
+local issues = userSchema:check({ username = "ada_lovelace" }) -- {}
 
 -- Every schema exposes a frozen JSON Schema 2020-12 definition
-print(username.definition.type) -- "string"
-print(username.definition.minLength) -- 3
-print(username.definition.maxLength) -- 20
-print(username.definition.pattern) -- "^[a-z0-9_]+$"
+print(userSchema.definition.type) -- "object"
+print(userSchema.definition.required[1]) -- "username"
 ```
 
 ## Primitives and Checks
@@ -65,11 +69,24 @@ print(username.definition.pattern) -- "^[a-z0-9_]+$"
 | `rime.unknown()` | Any value (typed `unknown`) | -- |
 | `rime.never()` | Rejects every value (typed `never`) | -- |
 
+## Structural Schemas and Wrappers
+
+| Builder / Method | Validates / Behavior | Chained Modifiers |
+| --- | --- | --- |
+| `rime.object(shape)` | String-keyed tables (empty tables `{}` accepted); strips unknown keys by default | `:strict()`, `:loose()` |
+| `rime.array(item)` | Contiguous 1-based arrays without gaps (empty tables `{}` accepted) | `:min(n)`, `:max(n)`, `:length(n)`, `:nonempty()` |
+| `rime.union(options)` | Matches the first passing branch in a non-empty contiguous list of schemas | -- |
+| `schema:optional()` | Accepts `nil` and excludes the field from an enclosing object's `required` list | `:optional()`, `:nullable()`, `:default(v)` |
+| `schema:nullable()` | Accepts `nil` via an `anyOf` null branch (stays required on objects unless also optional or defaulted) | `:optional()`, `:nullable()`, `:default(v)` |
+| `schema:default(value)` | Returns a fresh deep clone of `value` on `nil`, excludes the field from `required`, and sets `definition.default` | `:optional()`, `:nullable()`, `:default(v)` |
+
+Every primitive, structural, and wrapped schema supports `:optional()`, `:nullable()`, and `:default(value)`.
+
 ## Core Guarantees
 
-- **Immutable by construction:** The root `rime` module, every schema object, and every `schema.definition` table are deeply frozen. Chaining a check always returns a new frozen schema and never mutates the original.
-- **Caller inputs stay untouched:** When `parse` or `safeParse` succeeds on a table value (for example with `rime.any()` or `rime.unknown()`), the table is deep-cloned while preserving cyclic references.
-- **All constraint failures reported together:** A base type mismatch stops immediately with one `invalid_type` issue. Once the base type matches, every attached constraint runs and all failures are returned together.
+- **Immutable by construction:** The root `rime` module, every schema object, and every `schema.definition` table are deeply frozen. Chaining a check, object mode, or wrapper always returns a new frozen schema and never mutates the original.
+- **Caller inputs stay untouched:** Parsing always produces fresh tables without mutating caller inputs (including object outputs, deep-cloned unknown keys in `:loose()` mode, array outputs, and fresh deep clones for `:default(...)` on every `nil` parse). `check` validates and reports issues only, without mutating inputs or inserting defaults.
+- **All constraint failures reported together:** A base type mismatch stops immediately with one `invalid_type` issue. Once the base type matches, every attached constraint runs and all failures are returned together with full nested `path` and RFC 6901 `schemaPath` pointers. Failed unions emit a single `invalid_union` issue carrying per-branch issue arrays in `errors`.
 - **Structured errors:** `parse` raises a `RimeError` table with `name`, `issues`, `message`, and a `__tostring` metamethod, so callers catching errors via `pcall` can inspect individual issues while logs still render a readable sentence.
 - **Portable regular expressions:** `StringSchema:regex` uses a built-in ECMA-262 subset matcher with visited-state memoization to prevent catastrophic backtracking, and rejects unsupported regex syntax at build time with named errors.
 
@@ -77,17 +94,17 @@ print(username.definition.pattern) -- "^[a-z0-9_]+$"
 
 See the [API Reference](docs/reference.md) for complete documentation of:
 
-- Every primitive builder, chained check, and JSON Schema 2020-12 output
-- Numeric precision rules (including decimal `multipleOf` evaluation) and UTF-8 string length counting
+- Every primitive builder, structural builder (`object`, `array`, `union`), universal wrapper (`optional`, `nullable`, `default`), chained check, and JSON Schema 2020-12 output
+- Luau table classification rules, unknown-key modes, wrapper chaining semantics, numeric precision rules (including decimal `multipleOf` evaluation), and UTF-8 string length counting
 - The supported and refused ECMA-262 regular expression subset
-- Issue records, issue codes, RFC 6901 JSON Pointer `schemaPath` rules, and `RimeError`
-- All exported Luau types
+- Issue records (including nested `path` and union `errors`), issue codes, RFC 6901 JSON Pointer `schemaPath` rules, and `RimeError`
+- All exported Luau types and known limitations
 
-## Current Scope (0.1.0)
+## Current Scope
 
-Rime 0.1.0 focuses on primitive schemas, string and numeric refinements, portable regex matching, and eager JSON Schema 2020-12 definitions. The following are not yet included:
+Rime supports primitive schemas, string and numeric refinements, portable regex matching, structural schemas (`object`, `array`, `union`), universal wrappers (`optional`, `nullable`, `default`), and eager JSON Schema 2020-12 definitions. The following are not yet included:
 
-- Composite schemas (arrays, objects, unions, optional/nullable wrappers, defaults); root validation therefore always reports an empty `path` (`{}`).
+- Additional structural features: tagged unions, intersections, key-value records, fixed tuples, recursive definitions, and object shape helpers (picking, omitting, extending).
 - Custom validation hooks (`refine`), output transformations (`transform`), built-in string formats, and custom error messages.
 - External JSON Schema import/export and JSON Schema Test Suite conformance tooling.
 - Regular expression flags (such as case-insensitive or multiline mode); patterns match case-sensitively with single-line anchor semantics.

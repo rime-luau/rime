@@ -15,8 +15,10 @@ The core library uses only standard Luau primitives without host-specific import
 ## Immutability and Value Cloning
 
 - The root `rime` module table, every schema object, and every `schema.definition` table (including nested arrays and objects) are deeply frozen (`table.freeze`) at construction time.
-- Every chained check method (`:min`, `:max`, `:length`, `:regex`, `:gt`, `:lt`, `:int`, `:multipleOf`) returns a fresh frozen schema without modifying the original schema. Base schemas can be shared and extended safely.
-- When `parse` or `safeParse` succeeds on a table value, Rime deep-clones the table while preserving cyclic references so mutating validated output never mutates caller-owned inputs.
+- Every chained check, object mode, or wrapper method (`:min`, `:max`, `:length`, `:regex`, `:gt`, `:lt`, `:int`, `:multipleOf`, `:strict`, `:loose`, `:nonempty`, `:optional`, `:nullable`, `:default`) returns a fresh frozen schema without modifying the original schema. Base schemas can be shared and extended safely.
+- Shape tables passed to `rime.object`, option lists passed to `rime.union` and `rime.enum`, and fallback values passed to `:default` are copied or deep-cloned at construction time so later caller edits never affect the schema or its `definition`.
+- When `parse` or `safeParse` succeeds, Rime always produces fresh tables (deep-cloning table values with cycle preservation, unknown keys in `:loose()` mode, and `:default(...)` values on every `nil` parse) so mutating validated output never alters caller-owned inputs or leaks across parse calls.
+- `check` validates and returns issues only; it never mutates inputs or inserts default values.
 
 ## Schema Interface
 
@@ -25,9 +27,12 @@ Every schema exposes the following read-only property and methods:
 | Member | Signature | Description |
 | --- | --- | --- |
 | `Schema.definition` | `read JsonSchema` | Frozen JSON Schema 2020-12 table built eagerly from the schema's rules. |
-| `Schema:parse` | `(input: unknown) -> T` | Validates `input`. Returns the validated value (deep-cloning tables with cycle preservation) or raises a `RimeError` table carrying all issues. |
+| `Schema:parse` | `(input: unknown) -> T` | Validates `input`. Returns the validated value (producing fresh tables without mutating inputs) or raises a `RimeError` table carrying all issues. |
 | `Schema:safeParse` | `(input: unknown) -> SafeParseResult<T>` | Validates `input` without throwing. Returns `{ success = true, data = T }` on success, or `{ success = false, issues = { Issue } }` on failure. |
-| `Schema:check` | `(input: unknown) -> { Issue }` | Validates `input` and returns `{}` when valid or the full list of `Issue` records when invalid. |
+| `Schema:check` | `(input: unknown) -> { Issue }` | Validates `input` and returns `{}` when valid or the full list of `Issue` records when invalid. Never mutates inputs or inserts defaults. |
+| `Schema:optional` | `() -> WrappedSchema<T?>` | Returns a fresh schema that accepts `nil` and excludes the field from an enclosing object's `required` list. |
+| `Schema:nullable` | `() -> WrappedSchema<T?>` | Returns a fresh schema that accepts `nil` via an `anyOf` null branch while staying required in objects unless also optional or defaulted. |
+| `Schema:default` | `(defaultValue: T) -> Schema<T>` | Returns a fresh schema that supplies a fresh deep clone of `defaultValue` on `nil`, excludes the field from `required`, and sets `definition.default`. |
 
 ### Catching `RimeError` from `parse`
 
@@ -176,6 +181,108 @@ All builders are exposed on the frozen `rime` module table.
   - One `:multipleOf(step)` rule sets `definition.multipleOf = step`, and failures report `schemaPath = "#/multipleOf"`.
   - Two or more chained `:multipleOf(...)` rules move all divisors into `definition.allOf = { { multipleOf = s1 }, { multipleOf = s2 }, ... }`, and failures report zero-based indices: `"#/allOf/0/multipleOf"`, `"#/allOf/1/multipleOf"`, etc.
 
+## Structural Schemas
+
+### Table Classification
+
+Luau uses a single `table` type for both dictionaries and arrays. Rime inspects all keys of an input table to classify it predictably:
+
+- **Empty tables (`{}`)** satisfy both `rime.object(...)` and `rime.array(...)` base type checks.
+- **Objects (`rime.object`)** require string-keyed tables and reject non-empty arrays and mixed tables.
+- **Arrays (`rime.array`)** require contiguous 1-based integer sequences without gaps (`1..n`) and reject non-index keys, zero-based indices, mixed tables, and sparse tables with missing indices (which report a contiguity error rather than silently truncating at a `nil` hole).
+
+### `rime.object(shape: ObjectShape) -> ObjectSchema`
+
+Validates string-keyed tables against a fixed dictionary of property schemas.
+
+- **Default mode:** Strip mode — unknown keys are dropped from the parsed output table without mutating the input, and `additionalProperties` is omitted from `definition`.
+- **Build-time validation:** Rejects non-table `shape`, non-string field keys, and entries lacking `definition`, `parse`, `safeParse`, and `check` members.
+- **Defensive copy:** Copies `shape` at build time so later edits to the caller's table have no effect on the schema or its `definition`.
+- **Table validation:** Accepts string-keyed tables (and `{}`). Rejects non-tables, non-empty arrays, and mixed tables immediately with `code = "invalid_type"`, `keyword = "type"`, `schemaPath = "#/type"`.
+- **Missing required keys:** Every field in `shape` is required unless its schema is wrapped with `:optional()` or `:default(...)` (including when combined with `:nullable()`). A bare `:nullable()` field stays required and rejects missing/`nil` keys. Missing required keys report `code = "invalid_type"` under `keyword = "required"`.
+- **JSON Schema:**
+  - Emits `type = "object"` and `properties = { ... }`.
+  - Emits `required = { ... }` sorted lexicographically when at least one field is required; omits `required` when empty.
+  - Emits `additionalProperties = false` in `:strict()` mode; omits `additionalProperties` in strip (default) and `:loose()` modes.
+- **Nested paths and escaping:** Issues from nested property schemas carry the property name in `issue.path` and prefix `schemaPath` with `/properties/<escapedName>`. Property names containing `~` or `/` are RFC 6901 escaped (`~0` and `~1`).
+- **Static typing:** `ObjectSchema` parses to generic string-keyed `any` tables (`{ [string]: any }`) rather than shape-derived Luau record types.
+
+#### Object Modes
+
+| Method | Signature | Behavior | JSON Schema |
+| --- | --- | --- | --- |
+| `:strict` | `() -> ObjectSchema` | Rejects unexpected keys with `code = "unrecognized_keys"` issues sorted lexicographically by key name. | Sets `additionalProperties = false` |
+| `:loose` | `() -> ObjectSchema` | Retains unknown keys on `parse` / `safeParse` by deep-cloning their values into the returned table. | Omits `additionalProperties` |
+
+Both `:strict()` and `:loose()` return a fresh frozen `ObjectSchema` without modifying the original schema.
+
+### `rime.array<T>(item: SchemaLike<T>) -> ArraySchema<T>`
+
+Validates contiguous 1-based arrays whose elements match `item`.
+
+- **Default:** Unbounded length (`minItems` and `maxItems` omitted from `definition`).
+- **Build-time validation:** Rejects non-schema `item` values (values lacking `definition`, `parse`, `safeParse`, and `check`).
+- **Table validation:** Accepts contiguous 1-based integer-indexed tables without gaps (and `{}`). Rejects non-tables, non-index keys, zero-based indices, mixed tables, and sparse tables with missing indices (sparse tables report a contiguity error).
+- **JSON Schema:** `{ type = "array", items = item.definition }`, plus `minItems` and/or `maxItems` when length bounds are attached.
+- **Nested paths:** Issues from failing elements carry the 1-based element index in `issue.path` and prefix `schemaPath` with `/items`.
+- **Output:** `parse` and `safeParse` return a fresh array of parsed element values without mutating the input table.
+
+#### Array Checks
+
+`ArraySchema<T>` supports four chained length methods. Every method returns a new frozen `ArraySchema<T>`.
+
+| Method | Signature | JSON Schema Keyword | Description |
+| --- | --- | --- | --- |
+| `:min` | `(count: number) -> ArraySchema<T>` | `minItems` | Tightens `minItems` via `math.max` with any existing minimum. |
+| `:max` | `(count: number) -> ArraySchema<T>` | `maxItems` | Tightens `maxItems` via `math.min` with any existing maximum. |
+| `:length` | `(exact: number) -> ArraySchema<T>` | `minItems` and `maxItems` | Tightens both `minItems` and `maxItems` to `exact`. |
+| `:nonempty` | `() -> ArraySchema<T>` | `minItems` | Tightens `minItems` to at least `1`. |
+
+- **Build-time validation:** `min`, `max`, and `length` reject non-numbers, `NaN`, `+inf`, `-inf`, negative values, and fractional numbers.
+- **Tightening only:** Chaining `:min`, `:max`, `:length`, or `:nonempty` only tightens bounds (taking the higher minimum and lower maximum) and never relaxes an earlier constraint. Contradictory bounds (such as `:min(5):max(2)` or conflicting `:length(...)` calls) are accepted at construction and produce an unsatisfiable schema.
+
+### `rime.union(options: { AnySchema }) -> Schema<any>`
+
+Validates a value against an ordered list of candidate schemas.
+
+- **Default:** None; requires a non-empty contiguous list of schemas.
+- **Build-time validation:** Rejects non-tables, empty tables, sparse or non-integer-indexed lists, and non-schema entries.
+- **Matching semantics:** Tests options in declaration order and returns the earliest matching branch's parsed output (including any stripping, cloning, or defaults produced by that branch).
+- **Failure semantics:** When every option fails, emits a single issue with `code = "invalid_union"`, `keyword = "anyOf"`, and `schemaPath = "#/anyOf"` (rebased when nested). The issue's `errors` field contains one `Issue` array per branch in declaration order, with each branch's `schemaPath` using 0-based `anyOf` indices (`#/anyOf/0/...`, `#/anyOf/1/...`). When a union is nested inside objects, arrays, or other unions, both top-level and per-branch `path` and `schemaPath` values are recursively rebased.
+- **JSON Schema:** `{ anyOf = { option1.definition, option2.definition, ... } }`
+- **Static typing:** Returns `Schema<any>` rather than a static Luau union of branch output types.
+
+## Universal Wrappers
+
+Every schema — primitive, structural, or already wrapped — exposes `:optional()`, `:nullable()`, and `:default(defaultValue)`. Each method returns a fresh frozen schema without mutating the original.
+
+### `Schema:optional() -> WrappedSchema<T?>`
+
+- **Behavior:** Accepts `nil` (returning `nil`) and delegates non-`nil` inputs to the inner schema.
+- **Object requiredness:** Excludes the wrapped field from an enclosing `rime.object`'s `required` list. Missing-key allowance is tracked internally without adding non-standard flags to the schema or its `definition`.
+- **JSON Schema:** Preserves the inner schema's `definition`.
+
+### `Schema:nullable() -> WrappedSchema<T?>`
+
+- **Behavior:** Accepts `nil` (returning `nil`) and delegates non-`nil` inputs to the inner schema.
+- **JSON Schema:** Emits `{ anyOf = { inner.definition, { type = "null" } } }`. Validation failures on non-`nil` values report `schemaPath` pointers aligned under branch `0` (`#/anyOf/0/...`).
+- **Object requiredness:** Inherits missing-key allowance from the inner schema. A bare `:nullable()` field stays in an enclosing object's `required` list and rejects absent/`nil` keys (because Luau tables cannot distinguish a missing key from a key assigned `nil`). Combining `:nullable()` with `:optional()` or `:default(...)` omits the field from `required`.
+
+### `Schema:default(defaultValue: T) -> Schema<T>`
+
+- **Behavior:** When input is `nil`, `parse` and `safeParse` return a fresh deep clone of `defaultValue`. Only `nil` triggers the default; `false`, `0`, `""`, and `{}` are validated normally against the inner schema.
+- **Immutability and isolation:** `defaultValue` is deep-cloned both at construction time and on every `nil` parse so caller mutations never leak into `definition` or across separate parse calls.
+- **Object requiredness:** Excludes the wrapped field from an enclosing `rime.object`'s `required` list.
+- **JSON Schema:** Copies the inner `definition` and sets `definition.default` to the frozen deep clone of `defaultValue`.
+- **`check` behavior:** `check` never mutates inputs or inserts default values.
+- **Validation note:** `defaultValue` is not validated against the inner schema at construction or parse time.
+
+### Wrapper Chaining Order
+
+- **`schema:optional():default(value)`:** The outer `:default(value)` runs first, so missing keys or `nil` inputs parse to a fresh deep clone of `value`.
+- **`schema:default(value):optional()`:** The outer `:optional()` short-circuits first on `nil`, so missing keys or `nil` inputs parse to `nil`, even though `definition.default` remains in the emitted JSON Schema metadata.
+- **`schema:optional():nullable()` and `schema:nullable():optional()`:** Both omit the field from an enclosing object's `required` list because `:nullable()` inherits missing-key allowance from its inner schema.
+
 ## Regular Expression Subset
 
 `StringSchema:regex` uses a built-in ECMA-262 subset parser, bytecode compiler, and memoized backtracking matcher rather than Luau string patterns.
@@ -268,6 +375,8 @@ export type IssueCode =
 	| "not_multiple_of"
 	| "invalid_literal"
 	| "invalid_enum_value"
+	| "unrecognized_keys"
+	| "invalid_union"
 
 export type Issue = {
 	path: { PathSegment },
@@ -275,14 +384,16 @@ export type Issue = {
 	keyword: string,
 	schemaPath: string,
 	message: string,
+	errors: { { Issue } }?,
 }
 ```
 
-- `path`: Array of path segments from the root to the failing value (`{}` at the root).
+- `path`: Array of path segments from the root to the failing value (`{}` at the root; string property keys for objects and 1-based numeric indices for arrays, nested to arbitrary depth).
 - `code`: Zod-style machine-readable issue code.
-- `keyword`: The JSON Schema keyword that failed (e.g. `"type"`, `"minLength"`, `"maxLength"`, `"pattern"`, `"minimum"`, `"maximum"`, `"exclusiveMinimum"`, `"exclusiveMaximum"`, `"multipleOf"`, `"const"`, `"enum"`, `"not"`).
-- `schemaPath`: RFC 6901 JSON Pointer fragment anchored at `#` pointing to the failing keyword in `schema.definition`. Every `~` in a pointer token is escaped as `~0`, and every `/` is escaped as `~1`. Multi-rule `allOf` entries use zero-based indices (for example `#/allOf/0/pattern`).
+- `keyword`: The JSON Schema keyword that failed (e.g. `"type"`, `"minLength"`, `"maxLength"`, `"pattern"`, `"minimum"`, `"maximum"`, `"exclusiveMinimum"`, `"exclusiveMaximum"`, `"multipleOf"`, `"const"`, `"enum"`, `"not"`, `"required"`, `"additionalProperties"`, `"items"`, `"minItems"`, `"maxItems"`, `"anyOf"`).
+- `schemaPath`: RFC 6901 JSON Pointer fragment anchored at `#` pointing to the failing keyword in `schema.definition`. Every `~` in a pointer token (including object property names) is escaped as `~0`, and every `/` is escaped as `~1`. Multi-rule `allOf` entries and `anyOf` branches (unions and `:nullable()`) use zero-based indices (for example `#/allOf/0/pattern`, `#/properties/a~1b/type`, or `#/anyOf/0/type`).
 - `message`: Plain English sentence naming the target and violated rule (for example `"Value must be at least 3 characters."`).
+- `errors`: Optional list of per-branch `Issue` arrays (`{ { Issue } }?`). `nil` on normal issues; populated on `invalid_union` issues with one issue list per union option in declaration order, recursively rebased when nested.
 
 ### `ParseError` (`RimeError`)
 
@@ -316,26 +427,36 @@ export type SafeParseResult<T> = SafeParseSuccess<T> | SafeParseFailure
 
 ## Exported Luau Types
 
-The `rime` module exports all twelve types directly:
+The `rime` module exports eighteen types directly:
 
-- `Issue`
-- `IssueCode`
-- `JsonSchema`
-- `LiteralValue`
-- `NumberSchema`
-- `ParseError`
-- `PathSegment`
-- `SafeParseFailure`
-- `SafeParseResult<T>`
-- `SafeParseSuccess<T>`
-- `Schema<T>`
-- `StringSchema`
+- `AnySchema` — Read-only schema contract with `definition`, `parse`, `safeParse`, and `check` returning `any`.
+- `ArraySchema<T>` — Generic schema type for contiguous arrays with `:min`, `:max`, `:length`, `:nonempty`, and wrapper methods.
+- `Issue` — Validation failure record (`path`, `code`, `keyword`, `schemaPath`, `message`, and optional `errors`).
+- `IssueCode` — Union of machine-readable issue codes.
+- `JsonSchema` — JSON Schema 2020-12 definition table type.
+- `LiteralValue` — Allowed primitive literal types (`string | number | boolean | nil`).
+- `NumberSchema` — Numeric schema type with range, integer, divisibility, and wrapper methods.
+- `ObjectSchema` — Schema type for string-keyed tables with `:strict`, `:loose`, and wrapper methods.
+- `ObjectShape` — Dictionary mapping string field names to `AnySchema`.
+- `ParseError` — Structured error table raised by `Schema:parse`.
+- `PathSegment` — Path segment type (`string | number`).
+- `SafeParseFailure` — Failed result branch of `SafeParseResult<T>`.
+- `SafeParseResult<T>` — Tagged union returned by `Schema:safeParse`.
+- `SafeParseSuccess<T>` — Successful result branch of `SafeParseResult<T>`.
+- `Schema<T>` — Core typed schema contract with `definition`, `parse`, `safeParse`, `check`, and wrapper methods.
+- `SchemaLike<T>` — Generic read-only schema contract with `definition`, `parse`, `safeParse`, and `check` returning `T`.
+- `StringSchema` — String schema type with length, regex, and wrapper methods.
+- `WrappedSchema<T>` — Wrapped schema contract with `definition`, `parse`, `safeParse`, `check`, `:optional`, `:nullable`, and `:default`.
 
-## Known Limitations (0.1.0)
+## Known Limitations
 
-- **No composite schemas yet:** Arrays, objects, unions, optional/nullable wrappers, and defaults are not part of 0.1.0. Because only root schemas exist, `issue.path` is always `{}` in 0.1.0 (path formatting already supports nested string keys and numeric indices for future composite schemas).
-- **No external JSON Schema I/O or test-suite runner:** Importing external JSON Schema documents, exporting definitions to files, and running conformance checks against the official JSON Schema Test Suite are out of scope for 0.1.0.
-- **No custom refinements, transforms, formats, or custom messages:** `refine`, `transform`, built-in string formats (such as email or UUID), and user-defined error messages are not yet implemented.
+- **Nullable-only object fields stay required:** Because Luau tables cannot distinguish a key assigned `nil` from a missing key, an object field marked solely `:nullable()` rejects `nil` or absent values as required unless also wrapped with `:optional()` or `:default(...)`.
+- **Default values are not validated:** Values supplied to `:default(...)` are not validated against the inner schema at construction or parse time.
+- **`:default(...)` before `:optional()` metadata mismatch:** Chaining `:default(...)` before `:optional()` causes `nil` to parse as `nil` (because the outer `:optional()` short-circuits first) while keeping `default` in the emitted JSON Schema definition.
+- **Contradictory array bounds are accepted:** Contradictory array bounds (such as `:min(5):max(2)` or conflicting `:length(...)` calls) are accepted at construction and produce an unsatisfiable schema rather than raising an error.
+- **Erased static Luau types for composite outputs:** `ObjectSchema` parses to generic string-keyed `any` tables (`{ [string]: any }`) rather than shape-derived record types, and `rime.union` returns `Schema<any>` instead of a branch union type.
+- **Strip and loose modes share JSON Schema output:** Both default strip mode and `:loose()` mode omit `additionalProperties` from `definition`, leaving the two behaviors indistinguishable in exported schema metadata.
+- **Deferred structural and validation features:** Tagged unions, intersections, key-value records, fixed tuples, recursive definitions, object shape helpers (picking, omitting, extending), custom refinements (`refine`), output transformations (`transform`), built-in string formats, custom error messages, and reading or writing external JSON Schema documents (as well as JSON Schema Test Suite conformance tooling) remain deferred to future releases.
 - **No regex flags:** Patterns always match case-sensitively with single-line `^`/`$` semantics.
 - **No `nil` in `rime.enum`:** Because Luau array iteration stops at `nil` holes, `rime.enum` only accepts strings, finite numbers, and booleans.
 - **`nil` literals emit `type = "null"`:** Because Luau tables cannot store `nil` under a key, `rime.literal(nil).definition` is `{ type = "null" }` rather than `{ const = nil }`.
