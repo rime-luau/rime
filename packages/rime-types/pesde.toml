@@ -1,0 +1,12 @@
+name = "rime/rime_types"
+version = "0.1.0"
+description = "Generate Luau type definitions from JSON Schema 2020-12 documents"
+license = "MIT"
+includes = [
+	"pesde.toml",
+	"src/**/*.luau",
+]
+
+[target]
+environment = "luau"
+lib = "src/init.luau"
