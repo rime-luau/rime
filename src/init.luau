@@ -1,14 +1,17 @@
 --!strict
 
 local createAny = require("@self/any")
+local createArray = require("@self/array")
 local createBoolean = require("@self/boolean")
 local createEnum = require("@self/enum")
 local createLiteral = require("@self/literal")
 local createNever = require("@self/never")
 local createNull = require("@self/null")
 local numberSchemas = require("@self/number")
+local createObject = require("@self/object")
 local createString = require("@self/string")
 local types = require("@self/types")
+local createUnion = require("@self/union")
 local createUnknown = require("@self/unknown")
 
 export type PathSegment = types.PathSegment
@@ -20,9 +23,15 @@ export type SafeParseFailure = types.SafeParseFailure
 export type SafeParseResult<T> = types.SafeParseResult<T>
 export type JsonSchema = types.JsonSchema
 export type LiteralValue = types.LiteralValue
+export type AnySchema = types.AnySchema
+export type SchemaLike<T> = types.SchemaLike<T>
+export type WrappedSchema<T> = types.WrappedSchema<T>
 export type Schema<T> = types.Schema<T>
 export type StringSchema = types.StringSchema
 export type NumberSchema = types.NumberSchema
+export type ObjectShape = types.ObjectShape
+export type ObjectSchema = types.ObjectSchema
+export type ArraySchema<T> = types.ArraySchema<T>
 
 --[=[
 	Creates a string schema with JSON Schema `{ type = "string" }`.
@@ -124,6 +133,36 @@ local function neverSchema(): Schema<never>
 	return createNever()
 end
 
+--[=[
+	Creates an object schema with JSON Schema `{ type = "object", properties = ..., required = ... }`.
+	Takes a table mapping string property names to schemas.
+	Returns an ObjectSchema supporting `:strict()` and `:loose()`; by default unknown keys are stripped on parse.
+	Refuses non-table shapes, non-string shape keys, or non-schema entries at build time, and refuses non-object tables, missing required keys, failing properties, or (when strict) unknown keys when parsed.
+]=]
+local function objectSchema(shape: ObjectShape): ObjectSchema
+	return createObject(shape)
+end
+
+--[=[
+	Creates an array schema with JSON Schema `{ type = "array", items = ... }`.
+	Takes an item schema.
+	Returns an ArraySchema<T> supporting `:min(n)`, `:max(n)`, `:length(n)`, and `:nonempty()`.
+	Refuses non-schema items and negative/non-integer bounds at build time, and refuses non-tables, tables with non-index keys, arrays with nil holes, out-of-range lengths, and failing items when parsed.
+]=]
+local function arraySchema<T>(item: SchemaLike<T>): ArraySchema<T>
+	return createArray(item)
+end
+
+--[=[
+	Creates a union schema with JSON Schema `{ anyOf = { ... } }`.
+	Takes a non-empty contiguous list of schemas.
+	Returns a Schema<any> whose first matching option wins and produces the parsed value.
+	Refuses empty lists, sparse lists, or non-schema entries at build time, and reports one `invalid_union` issue carrying each option's issues when no option matches.
+]=]
+local function unionSchema(options: { AnySchema }): Schema<any>
+	return createUnion(options)
+end
+
 local rime = {
 	string = stringSchema,
 	number = numberSchema,
@@ -135,6 +174,9 @@ local rime = {
 	any = anySchema,
 	unknown = unknownSchema,
 	never = neverSchema,
+	object = objectSchema,
+	array = arraySchema,
+	union = unionSchema,
 }
 
 table.freeze(rime)
