@@ -125,8 +125,9 @@ local result = orderSchema:safeParse({
 })
 ```
 
-- **Draft 2020-12 coverage:** Supports boolean schemas, single and multi-type checks, structural `const` and `enum` equality, UTF-8 string lengths and patterns, finite numeric ranges and decimal `multipleOf`, object properties, `patternProperties`, `additionalProperties`, `propertyNames`, property counts, tuple `prefixItems`, `items`, array bounds, `uniqueItems`, `contains`, combinators (`allOf`, `anyOf`, `oneOf`, `not`), conditionals (`if` / `then` / `else`), local/embedded/cross-document `$ref` with sibling keywords, recursive definitions, and passive shape-checked annotations.
-- **Strict load-time checks:** Enforces a fixed Draft 2020-12 keyword allowlist, compiles regexes and resolves references eagerly, and throws at load time citing the offending JSON Pointer on malformed or unsupported schemas.
+- **Draft 2020-12 coverage:** Supports boolean schemas, single and multi-type checks, structural `const` and `enum` equality, UTF-8 string lengths and patterns, finite numeric ranges and decimal `multipleOf`, object properties, `patternProperties`, `additionalProperties`, `propertyNames`, property counts, tuple `prefixItems`, `items`, array bounds, `uniqueItems`, `contains`, combinators (`allOf`, `anyOf`, `oneOf`, `not`), conditionals (`if` / `then` / `else`), local/embedded/cross-document `$ref` with sibling keywords, external `options.documents` as either a `$id`-bearing schema list or a retrieval-URI map of schema objects or booleans, recursive definitions, and passive shape-checked annotations.
+- **Strict load-time checks:** Enforces a fixed Draft 2020-12 keyword allowlist, compiles regexes and resolves references eagerly, and throws at load time citing the offending JSON Pointer (naming `$anchor` on plain-name `$ref` fragments and `$vocabulary` when `$schema` targets a registered metaschema declaring `$vocabulary`).
+- **Draft 2020-12 conformance:** Verified against all 2,201 non-optional Draft 2020-12 cases of the official JSON Schema Test Suite (818 passed, 1,357 refused by keyword name across 14 unsupported keywords, 26 excluded for deliberate Luau/regex design limits, and 0 failed), with identical counts on Lune and Lute.
 - **Round-trip fidelity:** Every Rime builder schema's `.definition` round-trips through `rime.fromJsonSchema` with matching acceptance behavior.
 
 ## Core Guarantees
@@ -146,15 +147,15 @@ See the [API Reference](docs/reference.md) for complete documentation of:
 - Luau table classification rules, unknown-key modes, wrapper chaining semantics, numeric precision rules (including decimal `multipleOf` evaluation), and UTF-8 string length counting
 - The supported and refused ECMA-262 regular expression subset
 - Issue records (including nested `path` and union `errors`), issue codes (`not_unique`, `invalid_contains`, `invalid_not`, and core codes), RFC 6901 JSON Pointer `schemaPath` rules, and `RimeError`
-- All exported Luau types and known limitations
+- All exported Luau types, Draft 2020-12 conformance results (totals, refused keywords, and excluded tests with reasons), and known limitations
 
 ## Current Scope
 
-Rime supports primitive schemas, string and numeric refinements, portable regex matching, structural schemas (`object`, `array`, `union`), universal wrappers (`optional`, `nullable`, `default`), eager JSON Schema 2020-12 definitions, and compiling decoded JSON Schema Draft 2020-12 tables or booleans via `rime.fromJsonSchema`. The following are not yet included:
+Rime supports primitive schemas, string and numeric refinements, portable regex matching, structural schemas (`object`, `array`, `union`), universal wrappers (`optional`, `nullable`, `default`), eager JSON Schema 2020-12 definitions, and compiling decoded JSON Schema Draft 2020-12 tables or booleans via `rime.fromJsonSchema` (verified against the official Draft 2020-12 non-optional test suite). The following are not yet included:
 
 - Additional builder-side structural features: tagged unions, intersections, key-value records, fixed tuples, recursive builder definitions, and object shape helpers (picking, omitting, extending).
 - Custom validation hooks (`refine`), output transformations (`transform`), built-in string formats, and custom error messages.
-- Deferred Draft 2020-12 keywords in `rime.fromJsonSchema` (refused as unknown at load time): `$anchor`, `$dynamicRef`, `dependentRequired`, `dependentSchemas`, `format`, `maxContains`, `minContains`, `unevaluatedItems`, and `unevaluatedProperties`.
-- Raw JSON text parsing, schema serialization to JSON strings, file I/O, and official JSON Schema 2020-12 Test Suite conformance verification.
+- Fourteen deferred Draft 2020-12 keywords in `rime.fromJsonSchema` (refused by name at load time): `$anchor`, `$dynamicAnchor`, `$dynamicRef`, `$vocabulary`, `contentEncoding`, `contentMediaType`, `contentSchema`, `dependentRequired`, `dependentSchemas`, `format`, `maxContains`, `minContains`, `unevaluatedItems`, and `unevaluatedProperties`, as well as format assertion semantics and optional test suite cases.
+- Raw JSON text parsing, schema serialization to JSON strings, and file I/O.
 - Regular expression flags (such as case-insensitive or multiline mode); patterns match case-sensitively with single-line anchor semantics.
 - A sentinel representation for JSON `null` inside Luau table fields (such as a `null` `const`, `nil` entries inside `rime.enum(...)` or `enum` arrays, or distinguishing explicit `null` object properties from omitted required keys).
