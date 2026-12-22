@@ -1,8 +1,8 @@
 # Rime
 
-Zero-dependency Luau schema validation modeled on Zod, with a frozen JSON Schema 2020-12 definition table on every schema and `rime.fromJsonSchema` to compile decoded JSON Schema 2020-12 documents into frozen validators.
+Zero-dependency Luau schema validation modeled on Zod, with compile-time Luau type inference via `rime.Infer`, a frozen JSON Schema 2020-12 definition table on every schema, and `rime.fromJsonSchema` to compile decoded JSON Schema 2020-12 documents into frozen validators.
 
-Rime 0.1.0 is pure Luau with no host-specific imports or Roblox globals. It runs identically on Roblox, Lune, and Lute. Core `rime/rime` and the companion packages `rime/rime_fs` (`0.1.0`) and `rime/rime_types` (`0.1.0`) all pass strict Luau type checking under Luau's v2 type solver (which is required for static analysis because option, schema, result, and report types declare read-only properties). For Lune and Lute projects that load, serialize, write, or verify JSON Schema 2020-12 files on disk, `rime/rime_fs` provides filesystem and canonical JSON utilities while keeping core `rime/rime` completely runtime-free. For generating deterministic strict Luau type modules from decoded JSON Schema 2020-12 documents, `rime/rime_types` provides a standalone pure Luau generator with no runtime or core dependencies.
+Rime 0.1.0 is pure Luau with no host-specific imports or Roblox globals. It runs identically on Roblox, Lune, and Lute. Core `rime/rime` and the companion packages `rime/rime_fs` (`0.1.0`) and `rime/rime_types` (`0.1.0`) all pass strict Luau type checking under Luau's v2 type solver, which is required for static analysis because core and companion types declare read-only properties and `rime.Infer` evaluates v2 type computations. For Lune and Lute projects that load, serialize, write, or verify JSON Schema 2020-12 files on disk, `rime/rime_fs` provides filesystem and canonical JSON utilities while keeping core `rime/rime` completely runtime-free. For generating deterministic strict Luau type modules from decoded JSON Schema 2020-12 documents, `rime/rime_types` provides a standalone pure Luau generator with no runtime or core dependencies.
 
 ## Installation
 
@@ -56,9 +56,12 @@ local userSchema = rime.object({
 	bio = rime.string():optional(),
 })
 
+-- Derive the static Luau type directly from the schema
+type User = rime.Infer<typeof(userSchema)>
+
 -- Parse returns a fresh validated table (stripping unknown keys and applying defaults)
 -- or raises a RimeError table
-local user = userSchema:parse({ username = "ada_lovelace", extra = true })
+local user: User = userSchema:parse({ username = "ada_lovelace", extra = true })
 -- { username = "ada_lovelace", tags = { "member" } }
 
 -- Safe parse returns a tagged result instead of throwing
@@ -106,6 +109,35 @@ print(userSchema.definition.required[1]) -- "username"
 | `schema:default(value)` | Returns a fresh deep clone of `value` on `nil`, excludes the field from `required`, and sets `definition.default` | `:optional()`, `:nullable()`, `:default(v)` |
 
 Every primitive, structural, and wrapped schema supports `:optional()`, `:nullable()`, and `:default(value)`.
+
+## Static Type Inference
+
+Under Luau's v2 type solver, `rime.Infer<typeof(schema)>` derives the static Luau output type directly from any constructed Rime schema without restating types manually. `rime.object`, `rime.array`, and `rime.union` propagate element, field, and branch types automatically, so `parse` and `safeParse` return typed values out of the box.
+
+```luau
+--!strict
+
+local rime = require("@pkg/rime")
+
+local eventSchema = rime.union({
+	rime.object({
+		kind = rime.literal("login" :: "login"),
+		userId = rime.string(),
+	}),
+	rime.object({
+		kind = rime.literal("logout" :: "logout"),
+		reason = rime.string():optional(),
+	}),
+})
+
+type Event = rime.Infer<typeof(eventSchema)>
+-- { kind: "login", userId: string } | { kind: "logout", reason: string? }
+```
+
+- **Supported builders:** Works across primitives (`string`, `number`, `integer` as `number`, `boolean`, `null` as `nil`, `any`, `unknown`, `never`), literals and enums, arrays with chained length bounds, objects (nested objects, optional keys, defaulted keys, empty tables, `:strict()`, and `:loose()`), unions, and wrapper modifiers (`:optional()`, `:nullable()`, `:default()`).
+- **Singleton annotations:** Unannotated string and boolean arguments passed to `rime.literal` or `rime.enum` widen to `string` or `boolean`. Assert singleton types explicitly (such as `"login" :: "login"` or `{ "a", "b" } :: { "a" | "b" }`) when you want literal singleton types. Numeric literals always resolve to `number` because Luau has no numeric singleton types.
+- **Object modes and wrappers:** `ObjectSchema<T>` preserves the inferred table shape through `:strict()`, while `:loose()` returns `LooseObjectSchema<...>` preserving known property types alongside a string-indexed map for extra entries. `:optional()` and `:nullable()` yield optional types, `:default(...)` on a base schema yields the inner value type, and chaining `:default(...)` after `:optional()` or `:nullable()` keeps the inferred type optional.
+- **Dynamic JSON Schemas:** Schemas loaded at runtime with `rime.fromJsonSchema` return `Schema<any>` and cannot be inferred statically. Use `rime/rime_types` to generate static Luau type modules from decoded JSON Schema documents.
 
 ## Loading JSON Schema 2020-12
 
@@ -249,6 +281,7 @@ end
 See the [API Reference](docs/reference.md) for complete documentation of:
 
 - Every primitive builder, structural builder (`object`, `array`, `union`), universal wrapper (`optional`, `nullable`, `default`), chained check, and JSON Schema 2020-12 output
+- Static type inference with `rime.Infer`, generic `ObjectSchema<T>` and `LooseObjectSchema<T>`, singleton annotations for literals and enums, and Luau v2 solver requirements
 - `rime.fromJsonSchema`, supported and refused Draft 2020-12 keywords, `$ref` and `options.documents` resolution, recursion handling, and passive annotations
 - Luau table classification rules, unknown-key modes, wrapper chaining semantics, numeric precision rules (including decimal `multipleOf` evaluation), and UTF-8 string length counting
 - The supported and refused ECMA-262 regular expression subset
@@ -259,13 +292,13 @@ See the [API Reference](docs/reference.md) for complete documentation of:
 
 ## Current Scope
 
-Core Rime (`rime/rime`) supports primitive schemas, string and numeric refinements, portable regex matching, structural schemas (`object`, `array`, `union`), universal wrappers (`optional`, `nullable`, `default`), eager JSON Schema 2020-12 definitions, and compiling decoded JSON Schema Draft 2020-12 tables or booleans via `rime.fromJsonSchema` (verified against the official Draft 2020-12 non-optional test suite). The standalone `rime/rime_fs` companion package adds JSON Schema file loading, canonical JSON encoding, file writing, and byte-level drift checking on Lune and Lute, and the standalone `rime/rime_types` companion package generates deterministic strict Luau type modules and widening reports from decoded JSON Schema 2020-12 documents. The following are not yet included:
+Core Rime (`rime/rime`) supports primitive schemas, string and numeric refinements, portable regex matching, structural schemas (`object`, `array`, `union`), universal wrappers (`optional`, `nullable`, `default`), compile-time static Luau type inference (`rime.Infer`), eager JSON Schema 2020-12 definitions, and compiling decoded JSON Schema Draft 2020-12 tables or booleans via `rime.fromJsonSchema` (verified against the official Draft 2020-12 non-optional test suite). The standalone `rime/rime_fs` companion package adds JSON Schema file loading, canonical JSON encoding, file writing, and byte-level drift checking on Lune and Lute, and the standalone `rime/rime_types` companion package generates deterministic strict Luau type modules and widening reports from decoded JSON Schema 2020-12 documents. The following are not yet included:
 
 - Additional builder-side structural features: tagged unions, intersections, key-value records, fixed tuples, recursive builder definitions, and object shape helpers (picking, omitting, extending).
 - Custom validation hooks (`refine`), output transformations (`transform`), built-in string formats, and custom error messages.
 - Fourteen deferred Draft 2020-12 keywords in `rime.fromJsonSchema` (refused by name at load time): `$anchor`, `$dynamicAnchor`, `$dynamicRef`, `$vocabulary`, `contentEncoding`, `contentMediaType`, `contentSchema`, `dependentRequired`, `dependentSchemas`, `format`, `maxContains`, `minContains`, `unevaluatedItems`, and `unevaluatedProperties`, as well as format assertion semantics and optional test suite cases.
 - Raw JSON text parsing, schema serialization, and file I/O inside core `rime/rime` itself (provided separately for Lune and Lute by `rime/rime_fs`), or writing generated Luau type files directly from `rime/rime_types`.
-- Cross-document `$ref`, relative URI, `$id` base, and plain `$anchor` resolution in `rime/rime_types` (which widen to `unknown`), as well as inferring static Luau types directly from compiled runtime `rime` schema values via Luau type functions.
+- Cross-document `$ref`, relative URI, `$id` base, and plain `$anchor` resolution in `rime/rime_types` (which widen to `unknown`), and static type inference for schemas loaded dynamically at runtime via `rime.fromJsonSchema` (handled by `rime/rime_types` instead).
 - File watching, glob matching, CLI tooling, automatic parent-directory creation in `rimeFs.emit`, and publishing `rime/rime`, `rime/rime_fs`, and `rime/rime_types` to a pesde registry.
 - Regular expression flags (such as case-insensitive or multiline mode); patterns match case-sensitively with single-line anchor semantics.
 - A sentinel representation for JSON `null` inside Luau table fields (affecting `null` `const` values, `nil` entries inside `rime.enum(...)` or `enum` arrays, and distinguishing explicit `null` object properties from omitted optional or required keys in both validation and generated Luau types).

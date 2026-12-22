@@ -1,8 +1,8 @@
 # Rime API Reference
 
-Rime 0.1.0 is a zero-dependency Luau schema validation library modeled on Zod that maintains a frozen JSON Schema 2020-12 definition table on every schema and provides `rime.fromJsonSchema` to compile decoded JSON Schema Draft 2020-12 documents into frozen validators.
+Rime 0.1.0 is a zero-dependency Luau schema validation library modeled on Zod that provides compile-time Luau type inference via `rime.Infer`, maintains a frozen JSON Schema 2020-12 definition table on every schema, and provides `rime.fromJsonSchema` to compile decoded JSON Schema Draft 2020-12 documents into frozen validators.
 
-The core library uses only standard Luau primitives without host-specific imports or Roblox globals, so it runs identically on Roblox, Lune, and Lute. Core `rime/rime` and the companion packages `rime/rime_fs` (`0.1.0`) and `rime/rime_types` (`0.1.0`) all pass strict Luau type checking under Luau's v2 type solver with zero type errors and zero lint warnings. Static type analysis requires the v2 type solver, because Luau's legacy type solver produces extensive false-positive diagnostics on read-only table properties. Filesystem and canonical JSON operations for Lune and Lute are shipped separately in `rime/rime_fs` so Roblox consumers depending on core Rime never pull in incompatible runtime modules, while `rime/rime_types` provides pure Luau type generation from decoded JSON Schema 2020-12 documents with no runtime or core dependencies.
+The core library uses only standard Luau primitives without host-specific imports or Roblox globals, so it runs identically on Roblox, Lune, and Lute. Core `rime/rime` and the companion packages `rime/rime_fs` (`0.1.0`) and `rime/rime_types` (`0.1.0`) all pass strict Luau type checking under Luau's v2 type solver with zero type errors and zero lint warnings. Static type analysis requires the v2 type solver, because Luau's legacy type solver produces extensive false-positive diagnostics on read-only table properties and cannot evaluate the compile-time type computations behind `rime.Infer`. Filesystem and canonical JSON operations for Lune and Lute are shipped separately in `rime/rime_fs` so Roblox consumers depending on core Rime never pull in incompatible runtime modules, while `rime/rime_types` provides pure Luau type generation from decoded JSON Schema 2020-12 documents with no runtime or core dependencies.
 
 ## Package Metadata
 
@@ -105,6 +105,7 @@ All builders are exposed on the frozen `rime` module table.
 - **Default:** None; `expected` is required.
 - **Allowed build-time values:** Strings, finite numbers, booleans, or `nil`.
 - **Build-time errors:** Raises an error if `expected` is a table, function, `NaN`, `+inf`, or `-inf`.
+- **Static typing:** Unannotated string or boolean arguments widen to `string` or `boolean` unless explicitly asserted with a singleton type (for example, `rime.literal("admin" :: "admin")` or `rime.literal(true :: true)`). Numeric literals always resolve to `number` because Luau lacks numeric singleton types.
 - **JSON Schema:**
   - Non-nil values: `{ const = expected }`
   - `nil`: `{ type = "null" }` (Luau tables discard keys assigned `nil`, so `type = "null"` is emitted instead of `const`.)
@@ -115,6 +116,7 @@ All builders are exposed on the frozen `rime` module table.
 - **Default:** None; `allowed` is required.
 - **Allowed build-time values:** A non-empty array containing only strings, finite numbers, or booleans.
 - **Build-time errors:** Raises an error on an empty list, non-table input, or any entry that is not a string, finite number, or boolean (including `NaN`, infinities, tables, or functions).
+- **Static typing:** Unannotated string or boolean lists widen to `string` or `boolean` unless annotated with a union of singleton types (for example, `rime.enum({ "open", "closed" } :: { "open" | "closed" })`). Numeric entries always resolve to `number`.
 - **Defensive copy:** Copies `allowed` at build time so later edits to the caller's array have no effect on the schema or its `definition`.
 - **JSON Schema:** `{ enum = { ... } }`
 - **Failure:** `code = "invalid_enum_value"`, `keyword = "enum"`, `schemaPath = "#/enum"`.
@@ -208,11 +210,11 @@ Luau uses a single `table` type for both dictionaries and arrays. Rime inspects 
 - **Objects (`rime.object`)** require string-keyed tables and reject non-empty arrays and mixed tables.
 - **Arrays (`rime.array`)** require contiguous 1-based integer sequences without gaps (`1..n`) and reject non-index keys, zero-based indices, mixed tables, and sparse tables with missing indices (which report a contiguity error rather than silently truncating at a `nil` hole).
 
-### `rime.object(shape: ObjectShape) -> ObjectSchema`
+### `rime.object(shape) -> ObjectSchema<InferredShape>`
 
 Validates string-keyed tables against a fixed dictionary of property schemas.
 
-- **Default mode:** Strip mode — unknown keys are dropped from the parsed output table without mutating the input, and `additionalProperties` is omitted from `definition`.
+- **Default mode:** Strip mode. Unknown keys are dropped from the parsed output table without mutating the input, and `additionalProperties` is omitted from `definition`.
 - **Build-time validation:** Rejects non-table `shape`, non-string field keys, and entries lacking `definition`, `parse`, `safeParse`, and `check` members.
 - **Defensive copy:** Copies `shape` at build time so later edits to the caller's table have no effect on the schema or its `definition`.
 - **Table validation:** Accepts string-keyed tables (and `{}`). Rejects non-tables, non-empty arrays, and mixed tables immediately with `code = "invalid_type"`, `keyword = "type"`, `schemaPath = "#/type"`.
@@ -222,18 +224,20 @@ Validates string-keyed tables against a fixed dictionary of property schemas.
   - Emits `required = { ... }` sorted lexicographically when at least one field is required; omits `required` when empty.
   - Emits `additionalProperties = false` in `:strict()` mode; omits `additionalProperties` in strip (default) and `:loose()` modes.
 - **Nested paths and escaping:** Issues from nested property schemas carry the property name in `issue.path` and prefix `schemaPath` with `/properties/<escapedName>`. Property names containing `~` or `/` are RFC 6901 escaped (`~0` and `~1`).
-- **Static typing:** `ObjectSchema` parses to generic string-keyed `any` tables (`{ [string]: any }`) rather than shape-derived Luau record types.
+- **Static typing:** `ObjectSchema<T = any>` is generic over its inferred table shape, preserving nested objects, optional keys, defaulted keys, and empty tables. Passing non-schema values in `shape` triggers a compile-time type error, while an `any`-typed shape falls back to a dynamic type. Property schemas inside `shape` expect table, union, `any`, or `never` schema types.
 
 #### Object Modes
 
 | Method | Signature | Behavior | JSON Schema |
 | --- | --- | --- | --- |
-| `:strict` | `() -> ObjectSchema` | Rejects unexpected keys with `code = "unrecognized_keys"` issues sorted lexicographically by key name. | Sets `additionalProperties = false` |
-| `:loose` | `() -> ObjectSchema` | Retains unknown keys on `parse` / `safeParse` by deep-cloning their values into the returned table. | Omits `additionalProperties` |
+| `ObjectSchema:strict` | `(self) -> ObjectSchema<T>` | Rejects unexpected keys with `code = "unrecognized_keys"` issues sorted lexicographically by key name, retaining the inferred shape `T`. | Sets `additionalProperties = false` |
+| `ObjectSchema:loose` | `(self) -> LooseObjectSchema<InferredShapeWithExtraKeys>` | Retains unknown keys on `parse` / `safeParse` by deep-cloning their values into the returned table, preserving known property types alongside a string-indexed map for extra entries. | Omits `additionalProperties` |
+| `LooseObjectSchema:strict` | `(self) -> LooseObjectSchema<T>` | Rejects unexpected keys at runtime with `code = "unrecognized_keys"`, while preserving `LooseObjectSchema<T>` statically instead of dropping the extra-key indexer. | Sets `additionalProperties = false` |
+| `LooseObjectSchema:loose` | `(self) -> LooseObjectSchema<T>` | Retains unknown keys on `parse` / `safeParse` and returns a fresh frozen `LooseObjectSchema<T>`. | Omits `additionalProperties` |
 
-Both `:strict()` and `:loose()` return a fresh frozen `ObjectSchema` without modifying the original schema.
+Both `:strict()` and `:loose()` return a fresh frozen schema without modifying the original schema.
 
-### `rime.array<T>(item: SchemaLike<T>) -> ArraySchema<T>`
+### `rime.array(item) -> ArraySchema<InferredItem>`
 
 Validates contiguous 1-based arrays whose elements match `item`.
 
@@ -243,6 +247,7 @@ Validates contiguous 1-based arrays whose elements match `item`.
 - **JSON Schema:** `{ type = "array", items = item.definition }`, plus `minItems` and/or `maxItems` when length bounds are attached.
 - **Nested paths:** Issues from failing elements carry the 1-based element index in `issue.path` and prefix `schemaPath` with `/items`.
 - **Output:** `parse` and `safeParse` return a fresh array of parsed element values without mutating the input table.
+- **Static typing:** Propagates the inferred element type automatically into `ArraySchema<InferredItem>`, preserving `{ InferredItem }` across chained length bounds (`:min`, `:max`, `:length`, `:nonempty`). Passing a non-schema value triggers a compile-time type error.
 
 #### Array Checks
 
@@ -258,7 +263,7 @@ Validates contiguous 1-based arrays whose elements match `item`.
 - **Build-time validation:** `min`, `max`, and `length` reject non-numbers, `NaN`, `+inf`, `-inf`, negative values, and fractional numbers.
 - **Tightening only:** Chaining `:min`, `:max`, `:length`, or `:nonempty` only tightens bounds (taking the higher minimum and lower maximum) and never relaxes an earlier constraint. Contradictory bounds (such as `:min(5):max(2)` or conflicting `:length(...)` calls) are accepted at construction and produce an unsatisfiable schema.
 
-### `rime.union(options: { AnySchema }) -> Schema<any>`
+### `rime.union(options) -> Schema<InferredBranchUnion>`
 
 Validates a value against an ordered list of candidate schemas.
 
@@ -267,11 +272,11 @@ Validates a value against an ordered list of candidate schemas.
 - **Matching semantics:** Tests options in declaration order and returns the earliest matching branch's parsed output (including any stripping, cloning, or defaults produced by that branch).
 - **Failure semantics:** When every option fails, emits a single issue with `code = "invalid_union"`, `keyword = "anyOf"`, and `schemaPath = "#/anyOf"` (rebased when nested). The issue's `errors` field contains one `Issue` array per branch in declaration order, with each branch's `schemaPath` using 0-based `anyOf` indices (`#/anyOf/0/...`, `#/anyOf/1/...`). When a union is nested inside objects, arrays, or other unions, both top-level and per-branch `path` and `schemaPath` values are recursively rebased.
 - **JSON Schema:** `{ anyOf = { option1.definition, option2.definition, ... } }`
-- **Static typing:** Returns `Schema<any>` rather than a static Luau union of branch output types.
+- **Static typing:** Propagates branch output types automatically into a static Luau union (`Schema<InferredBranchUnion>`), supporting discriminated object unions. Passing non-schema values triggers a compile-time type error, passing an empty table yields `never` statically (and throws at runtime), and an `any`-typed option list falls back to a dynamic type. Option lists expect table, union, `any`, or `never` schema types.
 
 ## Universal Wrappers
 
-Every schema — primitive, structural, or already wrapped — exposes `:optional()`, `:nullable()`, and `:default(defaultValue)`. Each method returns a fresh frozen schema without mutating the original.
+Every schema (primitive, structural, or already wrapped) exposes `:optional()`, `:nullable()`, and `:default(defaultValue)`. Each method returns a fresh frozen schema without mutating the original.
 
 ### `Schema:optional() -> WrappedSchema<T?>`
 
@@ -282,12 +287,14 @@ Every schema — primitive, structural, or already wrapped — exposes `:optiona
 ### `Schema:nullable() -> WrappedSchema<T?>`
 
 - **Behavior:** Accepts `nil` (returning `nil`) and delegates non-`nil` inputs to the inner schema.
+- **Static typing:** Resolves to an optional type (`T?`), because Luau does not distinguish a separate `null` type from `nil`.
 - **JSON Schema:** Emits `{ anyOf = { inner.definition, { type = "null" } } }`. Validation failures on non-`nil` values report `schemaPath` pointers aligned under branch `0` (`#/anyOf/0/...`).
 - **Object requiredness:** Inherits missing-key allowance from the inner schema. A bare `:nullable()` field stays in an enclosing object's `required` list and rejects absent/`nil` keys (because Luau tables cannot distinguish a missing key from a key assigned `nil`). Combining `:nullable()` with `:optional()` or `:default(...)` omits the field from `required`.
 
 ### `Schema:default(defaultValue: T) -> Schema<T>`
 
 - **Behavior:** When input is `nil`, `parse` and `safeParse` return a fresh deep clone of `defaultValue`. Only `nil` triggers the default; `false`, `0`, `""`, and `{}` are validated normally against the inner schema.
+- **Static typing:** On a base schema, yields the inner value type `T`. Chaining `:default(...)` after `:optional()` or `:nullable()` keeps the inferred type optional (`T?`) rather than narrowing away `nil`.
 - **Immutability and isolation:** `defaultValue` is deep-cloned both at construction time and on every `nil` parse so caller mutations never leak into `definition` or across separate parse calls.
 - **Object requiredness:** Excludes the wrapped field from an enclosing `rime.object`'s `required` list.
 - **JSON Schema:** Copies the inner `definition` and sets `definition.default` to the frozen deep clone of `defaultValue`.
@@ -296,9 +303,82 @@ Every schema — primitive, structural, or already wrapped — exposes `:optiona
 
 ### Wrapper Chaining Order
 
-- **`schema:optional():default(value)`:** The outer `:default(value)` runs first, so missing keys or `nil` inputs parse to a fresh deep clone of `value`.
+- **`schema:optional():default(value)`:** The outer `:default(value)` runs first, so missing keys or `nil` inputs parse to a fresh deep clone of `value`. Statically, the inferred type stays optional (`T?`).
+- **`schema:nullable():default(value)`:** The outer `:default(value)` runs first on `nil` at runtime, while statically the inferred type stays optional (`T?`).
 - **`schema:default(value):optional()`:** The outer `:optional()` short-circuits first on `nil`, so missing keys or `nil` inputs parse to `nil`, even though `definition.default` remains in the emitted JSON Schema metadata.
 - **`schema:optional():nullable()` and `schema:nullable():optional()`:** Both omit the field from an enclosing object's `required` list because `:nullable()` inherits missing-key allowance from its inner schema.
+
+## Static Type Inference (`rime.Infer`)
+
+`rime.Infer<SchemaType>` extracts the parsed Luau value type from any constructed Rime schema at compile time, eliminating duplicate manual type declarations without changing runtime validation or value APIs.
+
+### Prerequisites
+
+- **Luau v2 type solver:** Compile-time inference depends on Luau's second-generation type solver. Earlier solver implementations cannot evaluate the underlying type computations.
+- **Builder schemas only:** `rime.Infer` works on schemas constructed statically with Rime's builders. Schemas compiled dynamically at runtime with `rime.fromJsonSchema` have static type `Schema<any>` and cannot be inferred statically; use `rime/rime_types` to generate static Luau types from JSON Schema documents.
+
+### Usage Example
+
+```luau
+--!strict
+
+local rime = require("@pkg/rime")
+
+local roleSchema = rime.enum({ "admin", "member" } :: { "admin" | "member" })
+
+local accountSchema = rime.object({
+	id = rime.integer(),
+	role = roleSchema,
+	tags = rime.array(rime.string()):nonempty():default({ "new" }),
+	nickname = rime.string():optional(),
+	meta = rime.object({
+		verified = rime.boolean(),
+	}):loose(),
+})
+
+type Account = rime.Infer<typeof(accountSchema)>
+
+local messageSchema = rime.union({
+	rime.object({
+		kind = rime.literal("text" :: "text"),
+		body = rime.string(),
+	}),
+	rime.object({
+		kind = rime.literal("ping" :: "ping"),
+		seq = rime.integer(),
+	}),
+})
+
+type Message = rime.Infer<typeof(messageSchema)>
+-- { kind: "text", body: string } | { kind: "ping", seq: number }
+```
+
+### Inferred Type Mapping
+
+| Builder / Modifier | Inferred Output Type | Notes |
+| --- | --- | --- |
+| `rime.string()` (with checks) | `string` | Chained length and regex checks preserve `string`. |
+| `rime.number()`, `rime.integer()` (with checks) | `number` | Both resolve to `number`. |
+| `rime.boolean()` | `boolean` | Exact boolean type. |
+| `rime.null()` | `nil` | Luau has no separate `null` type. |
+| `rime.any()`, `rime.unknown()`, `rime.never()` | `any`, `unknown`, `never` | Preserved directly. |
+| `rime.literal(expected)` | `T` | Assert string or boolean singletons explicitly (for example `"ok" :: "ok"`); numeric literals resolve to `number`. |
+| `rime.enum(allowed)` | `T` | Annotate string or boolean lists with singleton unions (for example `{ "a", "b" } :: { "a" | "b" }`); numeric entries resolve to `number`. |
+| `rime.array(item)` (with bounds) | `{ InferredItem }` | Preserved across `:min`, `:max`, `:length`, and `:nonempty`. |
+| `rime.object(shape)` | Inferred table shape | Preserves nested objects, optional keys, defaulted keys, and empty tables. |
+| `ObjectSchema:strict()` | Same inferred table shape | Returns `ObjectSchema<T>`. |
+| `ObjectSchema:loose()` | Inferred shape with extra-key indexer | Returns `LooseObjectSchema<...>` preserving known property types alongside a string-indexed map for extra entries. |
+| `rime.union(options)` | Union of branch output types | Supports discriminated object unions. |
+| `:optional()`, `:nullable()` | `T?` | Both yield optional types allowing `nil`. |
+| `:default(value)` on a base schema | `T` | Yields the inner value type on base schemas; stays optional when chained after `:optional()` or `:nullable()`. |
+
+### Static Rules and Edge Cases
+
+- **Compile-time errors on invalid inputs:** Passing a non-schema type into `rime.Infer`, or non-schema values into `rime.object`, `rime.array`, or `rime.union`, triggers a compile-time type error.
+- **Empty unions and `any` fallbacks:** Passing an empty table to `rime.union` yields `never` statically (and raises an error at runtime). Passing an `any`-typed shape table to `rime.object` or an `any`-typed option list to `rime.union` falls back to dynamic types.
+- **Intersection schema types:** Top-level `rime.Infer` supports intersection schema types, while object property shapes and union option lists expect table, union, `any`, or `never` schema types.
+- **Loose-to-strict chaining:** Calling `:strict()` on an already loose object schema (`LooseObjectSchema<T>`) enforces strict validation at runtime while preserving `LooseObjectSchema<T>` statically instead of dropping the extra-key indexer.
+- **Default after optional or nullable:** Chaining `:default(...)` after `:optional()` or `:nullable()` preserves the optional value type (`T?`) statically rather than narrowing away `nil`.
 
 ## Loading JSON Schema 2020-12
 
@@ -534,18 +614,20 @@ All fields on `SafeParseSuccess<T>` and `SafeParseFailure` are declared read-onl
 
 ## Exported Luau Types
 
-The `rime` module exports twenty types directly:
+The `rime` module exports twenty-two types directly:
 
 - `AnySchema`: Read-only schema contract with `definition`, `parse`, `safeParse`, and `check` returning `any`.
 - `ArraySchema<T>`: Generic schema type for contiguous arrays with `:min`, `:max`, `:length`, `:nonempty`, and wrapper methods.
 - `FromJsonSchemaOptions`: Options table accepted by `rime.fromJsonSchema` (`{ read documents: ({ JsonSchema } | { [string]: JsonSchemaDocument })? }`).
+- `Infer<SchemaType>`: Compile-time generic type alias that extracts the parsed Luau value type from a Rime schema type under Luau's v2 type solver.
 - `Issue`: Validation failure record (`path`, `code`, `keyword`, `schemaPath`, `message`, and optional `errors`).
 - `IssueCode`: Union of machine-readable issue codes.
 - `JsonSchema`: JSON Schema 2020-12 definition table type.
 - `JsonSchemaDocument`: Document input accepted by `rime.fromJsonSchema` (`JsonSchema | boolean`).
 - `LiteralValue`: Allowed primitive literal types (`string | number | boolean | nil`).
+- `LooseObjectSchema<T = any>`: Generic schema type for loose-mode object schemas (with `T` defaulting to `any`), preserving known field types alongside a string-indexed map for extra entries and exposing `:strict`, `:loose`, and wrapper methods.
 - `NumberSchema`: Numeric schema type with range, integer, divisibility, and wrapper methods.
-- `ObjectSchema`: Schema type for string-keyed tables with `:strict`, `:loose`, and wrapper methods.
+- `ObjectSchema<T = any>`: Generic schema type for string-keyed object tables (with `T` defaulting to `any`) exposing `:strict`, `:loose`, and wrapper methods.
 - `ObjectShape`: Dictionary mapping string field names to `AnySchema`.
 - `ParseError`: Structured error table raised by `Schema:parse`.
 - `PathSegment`: Path segment type (`string | number`).
@@ -885,20 +967,21 @@ Every excluded test is tracked explicitly for one of three deliberate design lim
 - **Default values are not validated:** Values supplied to `:default(...)` are not validated against the inner schema at construction or parse time.
 - **`:default(...)` before `:optional()` metadata mismatch:** Chaining `:default(...)` before `:optional()` causes `nil` to parse as `nil` (because the outer `:optional()` short-circuits first) while keeping `default` in the emitted JSON Schema definition.
 - **Contradictory array bounds are accepted:** Contradictory array bounds (such as `:min(5):max(2)` or conflicting `:length(...)` calls) are accepted at construction and produce an unsatisfiable schema rather than raising an error.
-- **Erased static Luau types for composite outputs:** `ObjectSchema` parses to generic string-keyed `any` tables (`{ [string]: any }`) rather than shape-derived record types, and `rime.union` and `rime.fromJsonSchema` return `Schema<any>` instead of derived static output types.
+- **Dynamic schemas loaded via `rime.fromJsonSchema`:** `rime.fromJsonSchema` returns `Schema<any>` because JSON Schema documents are loaded dynamically at runtime and cannot be inferred statically with `rime.Infer`. Use `rime/rime_types` to generate static Luau types from decoded JSON Schema documents.
+- **Static inference caveats for `rime.Infer`:** Unannotated string or boolean arguments passed to `rime.literal` or `rime.enum` widen to `string` or `boolean` unless explicitly asserted with singleton types, and numeric literals always resolve to `number` because Luau lacks numeric singleton types. Chaining `:default(...)` after `:optional()` or `:nullable()` keeps the inferred type optional (`T?`) rather than narrowing away `nil`, and calling `:strict()` on a `LooseObjectSchema<T>` preserves `LooseObjectSchema<T>` statically instead of dropping the extra-key indexer. While top-level `rime.Infer` supports intersection schema types, object property shapes and union option lists expect table, union, `any`, or `never` schema types.
 - **Strip and loose modes share JSON Schema output:** Both default strip mode and `:loose()` mode omit `additionalProperties` from `definition`, leaving the two behaviors indistinguishable in exported schema metadata.
 - **Deferred builder and validation features:** Builder-side tagged unions, intersections, key-value records, fixed tuples, recursive builder definitions, object shape helpers (picking, omitting, extending), custom refinements (`refine`), output transformations (`transform`), built-in string formats, and custom error messages remain deferred to future releases.
-- **Deferred Draft 2020-12 keywords in `rime.fromJsonSchema`:** Fourteen Draft 2020-12 keywords — `$anchor`, `$dynamicAnchor`, `$dynamicRef`, `$vocabulary`, `contentEncoding`, `contentMediaType`, `contentSchema`, `dependentRequired`, `dependentSchemas`, `format`, `maxContains`, `minContains`, `unevaluatedItems`, and `unevaluatedProperties` — are not implemented and are refused by name at load time. Format assertion semantics and optional conformance suite cases also remain deferred.
+- **Deferred Draft 2020-12 keywords in `rime.fromJsonSchema`:** Fourteen Draft 2020-12 keywords (`$anchor`, `$dynamicAnchor`, `$dynamicRef`, `$vocabulary`, `contentEncoding`, `contentMediaType`, `contentSchema`, `dependentRequired`, `dependentSchemas`, `format`, `maxContains`, `minContains`, `unevaluatedItems`, and `unevaluatedProperties`) are not implemented and are refused by name at load time. Format assertion semantics and optional conformance suite cases also remain deferred.
 - **No JSON text parsing, serialization, or file I/O in core `rime/rime`:** `rime.fromJsonSchema` accepts only already-decoded Luau tables or booleans so core Rime stays runtime-free for Roblox consumers. File loading, canonical JSON serialization, writing, and drift checking on Lune and Lute are provided by the separate `rime/rime_fs` companion package.
 - **Lune and Lute only for `rime/rime_fs`:** Filesystem and JSON decoding operations in `rime/rime_fs` support only Lune and Lute and raise an error on other runtimes (including Roblox).
 - **Empty tables serialize as `{}` in `rime/rime_fs`:** Because empty Luau tables carry no array marker, any empty array inside a schema definition serializes as an empty JSON object (`{}`) in `rimeFs.encode` and `rimeFs.emit`; distinguishing empty arrays from empty objects would require an explicit convention.
 - **No automatic parent-directory creation in `rimeFs.emit`:** Calling `rimeFs.emit` on a path whose parent directories do not exist fails rather than creating intermediate directories automatically.
-- **Luau v2 type solver required for static analysis:** `rime/rime`, `rime/rime_fs`, and `rime/rime_types` declare read-only table properties on schema interfaces, `FromJsonSchemaOptions`, `LoadOptions`, `SafeParseSuccess`, `SafeParseFailure`, `GenerateOptions`, `WidenedEntry`, and `GenerateResult`. Static type checking requires Luau's v2 type solver, because the legacy solver reports extensive false-positive diagnostics on read-only properties. Under strict v2 type checking, callers cannot assign to or mutate those read-only fields.
+- **Luau v2 type solver required for static analysis and `rime.Infer`:** `rime/rime`, `rime/rime_fs`, and `rime/rime_types` declare read-only table properties on schema interfaces, `FromJsonSchemaOptions`, `LoadOptions`, `SafeParseSuccess`, `SafeParseFailure`, `GenerateOptions`, `WidenedEntry`, and `GenerateResult`, and `rime.Infer` depends on Luau's v2 type computations. Static type checking and compile-time inference require Luau's v2 type solver, because earlier solver implementations report false-positive diagnostics on read-only properties and cannot evaluate `rime.Infer`. Under strict v2 type checking, callers cannot assign to or mutate those read-only fields.
 - **Deferred registry publishing and monorepo type resolution:** Publishing `rime/rime`, `rime/rime_fs`, and `rime/rime_types` to a pesde registry is deferred, so consumer installation from a registry has not yet been verified end-to-end. `rime/rime_types` is self-contained with no dependency on core `rime/rime`. Although `rime_fs` declares a `^0.1.0` registry dependency and checks its package-local dependency folder before falling back to the repository core library at runtime, its type module resolves core Rime's type definitions via a repository-relative reference that assumes a monorepo directory layout. Aligning cross-package require conventions and type resolution with standalone package installation remains deferred.
 - **`null`-to-`nil` static ambiguity in `rime/rime_types`:** Mapping JSON `null` to Luau `nil` makes an omitted optional property statically indistinguishable from an explicitly `null` value (for example, in partial patch payloads where omitting a field preserves existing state while `null` clears it). Separating those states statically would require a custom sentinel convention.
 - **Lossy static approximations in `rime/rime_types`:** `integer` and `number` both collapse to `number`, numeric `const` and `enum` literals widen to `number`, `prefixItems` collapses tuples into homogeneous union arrays, `oneOf` collapses into an ordinary union without exclusivity, and direct unguarded alias cycles break to `unknown` without adding an entry to `widened`.
 - **Local-only references in `rime/rime_types`:** External schema URIs, relative document references, `$id` base resolution, and plain `$anchor` references widen to `unknown` (recorded in `widened`) rather than resolving across documents or anchors.
-- **Deferred ecosystem tooling:** Writing generated Luau type modules to files, inferring static Luau types directly from compiled runtime `rime` schema values via Luau type functions, file watching, glob matching, and a command-line interface remain deferred to callers or future packages.
+- **Deferred ecosystem tooling:** Writing generated Luau type modules to files, file watching, glob matching, and a command-line interface remain deferred to callers or future packages.
 - **IEEE 754 double-precision numeric limits:** Numeric validation remains bounded by Luau's IEEE 754 double-precision number type, including exactness of integers exceeding 53-bit precision.
 - **No regex flags:** Patterns always match case-sensitively with single-line `^`/`$` semantics.
 - **No JSON `null` sentinel in Luau tables:** Because Luau tables omit `nil` entries and array iteration stops at `nil` holes, no sentinel representation has been decided for JSON `null` inside table fields. As a result, `rime.enum` only accepts strings, finite numbers, and booleans; `rime.literal(nil).definition` emits `{ type = "null" }` instead of `{ const = nil }`; in `rime.fromJsonSchema`, JSON `null` cannot be stored as a table-valued `const` or inside an `enum` list, nor can object fields set to `nil` be distinguished from absent keys; and in `rime/rime_types`, decoded schemas carrying `null` in `const` or `enum` cannot preserve that `null` entry through plain Luau table input.
