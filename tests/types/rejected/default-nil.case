@@ -1,0 +1,11 @@
+-- expect: TypeError: Expected this to be 'boolean', but got 'nil'
+--!strict
+
+local rime = require("../../../src")
+
+local schema = rime.boolean():default(false)
+type Value = rime.Infer<typeof(schema)>
+
+local bad: Value = nil
+
+return bad

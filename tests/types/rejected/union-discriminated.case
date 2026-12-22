@@ -1,0 +1,14 @@
+-- expect: TypeError: Expected this to be '{ code: string, kind: "key" } | { kind: "click", x: number }' but got '{ code: string, kind: "click" | "key" }'
+--!strict
+
+local rime = require("../../../src")
+
+local schema = rime.union({
+	rime.object({ kind = rime.literal("click" :: "click"), x = rime.number() }),
+	rime.object({ kind = rime.literal("key" :: "key"), code = rime.string() }),
+})
+type Value = rime.Infer<typeof(schema)>
+
+local bad: Value = { kind = "click", code = "Enter" }
+
+return bad

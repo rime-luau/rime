@@ -1,0 +1,11 @@
+-- expect: TypeError: Expected this to be 'true', but got 'false'
+--!strict
+
+local rime = require("../../../src")
+
+local schema = rime.literal(true :: true)
+type Value = rime.Infer<typeof(schema)>
+
+local bad: Value = false
+
+return bad

@@ -1,8 +1,31 @@
 --!strict
 
 -- Runtime detection lives solely here so src/ remains runtime-agnostic.
+type LuneExecResult = {
+	ok: boolean,
+	code: number,
+	stdout: string,
+	stderr: string,
+}
+
+type LuteRunResult = {
+	ok: boolean,
+	exitcode: number,
+	stdout: string,
+	stderr: string,
+}
+
 type ProcessModule = {
 	exit: ((code: number) -> ())?,
+	exec: ((program: string, params: { string }?) -> LuneExecResult)?,
+	run: ((args: { string }) -> LuteRunResult)?,
+}
+
+export type CommandResult = {
+	ok: boolean,
+	code: number,
+	stdout: string,
+	stderr: string,
 }
 
 type WriterModule = {
@@ -135,6 +158,38 @@ local function writeLine(text: string): ()
 	print(text)
 end
 
+local function runCommand(program: string, args: { string }): CommandResult
+	if luneProcess ~= nil then
+		local execFn = luneProcess.exec
+		if execFn ~= nil then
+			local res = execFn(program, args)
+			return {
+				ok = res.ok,
+				code = res.code,
+				stdout = res.stdout,
+				stderr = res.stderr,
+			}
+		end
+	end
+	if luteProcess ~= nil then
+		local runFn = luteProcess.run
+		if runFn ~= nil then
+			local argv: { string } = { program }
+			for _, arg in ipairs(args) do
+				table.insert(argv, arg)
+			end
+			local res = runFn(argv)
+			return {
+				ok = res.ok,
+				code = res.exitcode,
+				stdout = res.stdout,
+				stderr = res.stderr,
+			}
+		end
+	end
+	error("No supported process execution runtime found", 0)
+end
+
 local function exit(code: number): ()
 	if luneProcess ~= nil then
 		local exitFn = luneProcess.exit
@@ -161,4 +216,5 @@ return {
 	listFiles = listFiles,
 	readFile = readFile,
 	decodeJson = decodeJson,
+	runCommand = runCommand,
 }

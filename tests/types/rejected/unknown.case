@@ -1,0 +1,12 @@
+-- expect: TypeError: Expected this to be 'string', but got 'unknown'
+--!strict
+
+local rime = require("../../../src")
+
+local schema = rime.unknown()
+type Value = rime.Infer<typeof(schema)>
+
+local value: Value = "opaque"
+local bad: string = value
+
+return bad

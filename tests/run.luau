@@ -10,6 +10,7 @@ local parsingSuite = require("./parsing")
 local primitivesSuite = require("./primitives")
 local regexSuite = require("./regex")
 local structureSuite = require("./structure")
+local typeInferenceSuite = require("./type-inference")
 
 local suites: { harness.TestSuite } = {
 	primitivesSuite,
@@ -19,6 +20,7 @@ local suites: { harness.TestSuite } = {
 	structureSuite,
 	fromJsonSchemaSuite,
 	conformanceSuite,
+	typeInferenceSuite,
 }
 
 harness.runSuites(suites)

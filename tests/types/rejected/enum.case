@@ -1,0 +1,11 @@
+-- expect: TypeError: Expected this to be '"blue" | "green" | "red"', but got '"yellow"'
+--!strict
+
+local rime = require("../../../src")
+
+local schema = rime.enum({ "red", "green", "blue" } :: { "red" | "green" | "blue" })
+type Value = rime.Infer<typeof(schema)>
+
+local bad: Value = "yellow"
+
+return bad

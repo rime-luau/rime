@@ -1,0 +1,16 @@
+-- expect: TypeError: Table type '{ name: string }' not compatible with type 'Value' because the former is missing field 'active'
+--!strict
+
+local rime = require("../../../src")
+
+local schema = rime.object({
+	name = rime.string(),
+	active = rime.boolean(),
+})
+type Value = rime.Infer<typeof(schema)>
+
+local bad: Value = {
+	name = "ada",
+}
+
+return bad

@@ -1,0 +1,19 @@
+-- expect: TypeError: Expected this to be 'boolean', but got 'string'
+--!strict
+
+local rime = require("../../../src")
+
+local schema = rime.object({
+	meta = rime.object({
+		active = rime.boolean(),
+	}),
+})
+type Value = rime.Infer<typeof(schema)>
+
+local bad: Value = {
+	meta = {
+		active = "yes",
+	},
+}
+
+return bad

@@ -1,0 +1,11 @@
+-- expect: TypeError: Expected this to be 'nil', but got 'string'
+--!strict
+
+local rime = require("../../../src")
+
+local schema = rime.null()
+type Value = rime.Infer<typeof(schema)>
+
+local bad: Value = "not-nil"
+
+return bad

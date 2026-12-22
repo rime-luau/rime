@@ -1,0 +1,11 @@
+-- expect: TypeError: Expected this to be '"ok"', but got '"no"'
+--!strict
+
+local rime = require("../../../src")
+
+local schema = rime.literal("ok" :: "ok")
+type Value = rime.Infer<typeof(schema)>
+
+local bad: Value = "no"
+
+return bad

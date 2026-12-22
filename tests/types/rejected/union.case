@@ -1,0 +1,11 @@
+-- expect: TypeError: Expected this to be 'number | string', but got 'boolean'
+--!strict
+
+local rime = require("../../../src")
+
+local schema = rime.union({ rime.string(), rime.number() })
+type Value = rime.Infer<typeof(schema)>
+
+local bad: Value = true
+
+return bad

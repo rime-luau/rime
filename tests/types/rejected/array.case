@@ -1,0 +1,11 @@
+-- expect: TypeError: Expected this to be 'string', but got 'number'
+--!strict
+
+local rime = require("../../../src")
+
+local schema = rime.array(rime.string()):min(1):nonempty()
+type Value = rime.Infer<typeof(schema)>
+
+local bad: Value = { "ok", 2 }
+
+return bad

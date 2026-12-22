@@ -1,0 +1,11 @@
+-- expect: TypeError: Expected this to be unreachable, but got 'string'
+--!strict
+
+local rime = require("../../../src")
+
+local schema = rime.never()
+type Value = rime.Infer<typeof(schema)>
+
+local bad: Value = "anything"
+
+return bad
