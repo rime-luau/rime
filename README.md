@@ -48,7 +48,7 @@ Neither one ever changes the value you pass in.
 
 ## What you can describe
 
-Strings, numbers and integers with their usual checks (lengths, ranges, patterns, multiples); booleans, literals and enums; objects, arrays and unions; and any of these made optional, nullable, or given a default. Objects drop unknown keys by default, and `:strict()` or `:loose()` changes that.
+Strings, numbers and integers with their usual checks (lengths, ranges, patterns, multiples); booleans, literals and enums; objects, arrays, tuples and records; unions, including discriminated unions that pick their option by a field; and any of these made optional, nullable, or given a default. Objects drop unknown keys by default, and `:strict()` or `:loose()` changes that.
 
 ## JSON Schema
 

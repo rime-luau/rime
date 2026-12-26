@@ -274,6 +274,34 @@ Validates a value against an ordered list of candidate schemas.
 - **JSON Schema:** `{ anyOf = { option1.definition, option2.definition, ... } }`
 - **Static typing:** Propagates branch output types automatically into a static Luau union (`Schema<InferredBranchUnion>`), supporting discriminated object unions. Passing non-schema values triggers a compile-time type error, passing an empty table yields `never` statically (and throws at runtime), and an `any`-typed option list falls back to a dynamic type. Option lists expect table, union, `any`, or `never` schema types.
 
+### `rime.record(key, value) -> Schema<{ [string]: T }>`
+
+Validates a table used as a map: every key must match `key`, a string schema, and every value must match `value`.
+
+- **Build-time validation:** `key` must be a string schema; anything else is an error.
+- **JSON Schema:** `{ type = "object", propertyNames = key.definition, additionalProperties = value.definition }`. A `:regex` on the key schema becomes `propertyNames`'s `pattern`.
+
+### `rime.discriminatedUnion(key, options) -> Schema<InferredBranchUnion>`
+
+Validates a value against the one option whose `key` field matches, like Zod's `z.discriminatedUnion`. Each option must be an object schema with a `rime.literal` at `key`.
+
+- **Matching:** the value's `key` field picks the option, and only that option is checked, so its issues are the only ones reported.
+- **Failure:** a missing or unknown discriminator is a single `invalid_union` issue (keyword `oneOf`) naming the allowed values.
+- **Build-time validation:** an option that is not an object schema, or has no literal at `key`, is an error naming the option.
+- **JSON Schema:** `{ oneOf = { option1.definition, ... } }`, each option's discriminator emitted as `const`.
+
+### `rime.tuple(items, rest?) -> Schema`
+
+Validates a fixed-length array whose entries match `items` in order. With `rest`, any further entries must match `rest`; without it, extra entries are rejected.
+
+- **JSON Schema:** `{ type = "array", prefixItems = { ... }, items = rest.definition }`, or `items = false` without `rest`.
+
+### Annotations with `x-`
+
+`schema:annotate(key, value)` adds an annotation to a schema's definition and returns a new schema. `key` must start with `x-` (the convention OpenAPI uses for extensions); any other key is an error. Annotations never affect validation, and they are emitted unchanged.
+
+`rime.fromJsonSchema` accepts any keyword starting with `x-` as an annotation in the same way. Every other unknown keyword is still refused by name.
+
 ## Universal Wrappers
 
 Every schema (primitive, structural, or already wrapped) exposes `:optional()`, `:nullable()`, and `:default(defaultValue)`. Each method returns a fresh frozen schema without mutating the original.
@@ -467,7 +495,7 @@ local result = nodeSchema:safeParse({
 
 Malformed or unsupported schemas throw at load time citing the offending JSON Pointer (and keyword where applicable):
 
-- **Fixed Draft 2020-12 allowlist:** Unknown keywords and the following 14 deferred Draft 2020-12 keywords fail at load time naming the keyword and pointer: `$anchor`, `$dynamicAnchor`, `$dynamicRef`, `$vocabulary`, `contentEncoding`, `contentMediaType`, `contentSchema`, `dependentRequired`, `dependentSchemas`, `format`, `maxContains`, `minContains`, `unevaluatedItems`, and `unevaluatedProperties`.
+- **Fixed Draft 2020-12 allowlist:** Keywords starting with `x-` load as annotations. Other unknown keywords and the following 14 deferred Draft 2020-12 keywords fail at load time naming the keyword and pointer: `$anchor`, `$dynamicAnchor`, `$dynamicRef`, `$vocabulary`, `contentEncoding`, `contentMediaType`, `contentSchema`, `dependentRequired`, `dependentSchemas`, `format`, `maxContains`, `minContains`, `unevaluatedItems`, and `unevaluatedProperties`.
 - **Contextual refusals:** Plain-name `$ref` fragments fail at load time naming `$anchor` and the `$ref` pointer, and schemas whose `$schema` targets a registered metaschema declaring `$vocabulary` fail at load time naming `$vocabulary` and the `$schema` pointer.
 - **Eager checks:** Unsupported regex syntax (such as lookarounds or Unicode property escapes) in `pattern` or `patternProperties`, non-finite numeric parameters (in numeric keywords, `const`, `enum`, or annotations), invalid `options` keys, malformed `options.documents` entries, duplicate `$id` / URI / alias bindings pointing to distinct schema roots, and invalid or unresolved `$ref` targets all throw during loading.
 
