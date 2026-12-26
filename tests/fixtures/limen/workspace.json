@@ -1,0 +1,43 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "schema:/workspace.json",
+	"x-limen-version": "0.1.0",
+	"x-limen-layer": "socket",
+	"title": "Workspace",
+	"description": "A workspace file at a workspace folder's root listing target project directories or target files.",
+	"type": "object",
+	"required": [
+		"targets"
+	],
+	"additionalProperties": false,
+	"properties": {
+		"targets": {
+			"description": "Ordered list of targets in this workspace.",
+			"type": "array",
+			"minItems": 1,
+			"items": {
+				"$ref": "#/$defs/targetEntry"
+			}
+		}
+	},
+	"$defs": {
+		"targetEntry": {
+			"description": "One target entry naming a relative or absolute project directory or target file, with an optional id checked against the target's own id.",
+			"type": "object",
+			"required": [
+				"path"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"path": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Relative or absolute path to a project directory or target file; relative paths resolve against the workspace folder."
+				},
+				"id": {
+					"$ref": "schema:/common.json#/$defs/id",
+					"description": "Optional target identifier checked against the loaded target's own id."
+				}
+			}
+		}
+	}
+}

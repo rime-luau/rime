@@ -1,0 +1,183 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "schema:/documents.json",
+	"x-limen-version": "0.3.0",
+	"x-limen-layer": "socket",
+	"title": "Typed documents",
+	"description": "JSON output of document inspection and validation commands: the format version, target identifier, ordered list of typed documents with keys, front matter fields, resolved reference paths, headings, and derived status, plus optional validation problems.",
+	"type": "object",
+	"required": [
+		"version",
+		"target",
+		"documents"
+	],
+	"additionalProperties": false,
+	"properties": {
+		"version": {
+			"description": "Documents output format version, currently 1.",
+			"type": "integer",
+			"const": 1
+		},
+		"target": {
+			"$ref": "schema:/common.json#/$defs/id",
+			"description": "Identifier of the target repository."
+		},
+		"documents": {
+			"description": "Ordered list of typed documents returned by list, show, or check.",
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/document"
+			}
+		},
+		"problems": {
+			"description": "Validation problems reported by check, omitted for list and show.",
+			"type": "array",
+			"items": {
+				"$ref": "schema:/common.json#/$defs/nonEmptyString"
+			}
+		},
+		"notices": {
+			"description": "Non-failing notices reported by check, omitted when none apply or for list and show.",
+			"type": "array",
+			"items": {
+				"$ref": "schema:/common.json#/$defs/nonEmptyString"
+			}
+		}
+	},
+	"$defs": {
+		"documentStatus": {
+			"description": "Derived status reported by a kind's status plug.",
+			"type": "object",
+			"required": [
+				"status"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"status": {
+					"type": "string",
+					"minLength": 1,
+					"pattern": "^\\S+$",
+					"description": "Short status word derived by the plug, or unknown when the plug failed."
+				},
+				"detail": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Optional explanation or failure reason from the plug."
+				}
+			}
+		},
+		"documentSection": {
+			"description": "One level-2 Markdown heading found in the document body.",
+			"type": "object",
+			"required": [
+				"heading",
+				"line"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"heading": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Level-2 heading text."
+				},
+				"line": {
+					"type": "integer",
+					"minimum": 1,
+					"description": "1-based line number of the heading."
+				}
+			}
+		},
+		"documentKey": {
+			"description": "Scalar key identifying a document within its kind.",
+			"oneOf": [
+				{
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				{
+					"type": "number"
+				}
+			]
+		},
+		"referenceTarget": {
+			"description": "Resolved document path or list of paths relative to the document root.",
+			"oneOf": [
+				{
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				{
+					"type": "array",
+					"items": {
+						"$ref": "schema:/common.json#/$defs/nonEmptyString"
+					}
+				}
+			]
+		},
+		"document": {
+			"description": "One typed document with its metadata, key, front matter fields, resolved references, headings, and optional derived status.",
+			"type": "object",
+			"required": [
+				"path",
+				"fields",
+				"references",
+				"sections"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"path": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Document path relative to its root folder, prefixed by the seat key for seat folder documents, /-separated."
+				},
+				"kind": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Declared document kind identifier, omitted when malformed or missing."
+				},
+				"baseKind": {
+					"$ref": "schema:/kind.json#/$defs/qualifiedKind",
+					"description": "Base kind in <pack>/<kind> form when this document's kind specializes a kind from another pack, omitted otherwise."
+				},
+				"version": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Declared document kind version, omitted when malformed or missing."
+				},
+				"title": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Document display title from front matter or first level-1 heading, omitted when absent."
+				},
+				"key": {
+					"$ref": "#/$defs/documentKey",
+					"description": "Scalar key identifying this document within its kind, omitted when the kind declares no key or the field is absent."
+				},
+				"fields": {
+					"type": "object",
+					"description": "Parsed front matter fields."
+				},
+				"references": {
+					"type": "object",
+					"description": "Resolved references by front matter field name, mapping each field to one relative path or a list of relative paths.",
+					"propertyNames": {
+						"$ref": "schema:/common.json#/$defs/nonEmptyString"
+					},
+					"additionalProperties": {
+						"$ref": "#/$defs/referenceTarget"
+					}
+				},
+				"sections": {
+					"type": "array",
+					"description": "Ordered level-2 Markdown headings found in the document body.",
+					"items": {
+						"$ref": "#/$defs/documentSection"
+					}
+				},
+				"status": {
+					"$ref": "#/$defs/documentStatus",
+					"description": "Derived status from the kind's status plug, omitted when the kind declares no status plug."
+				},
+				"problems": {
+					"type": "array",
+					"description": "Validation problems found on this document during check, omitted for list and show.",
+					"items": {
+						"$ref": "schema:/common.json#/$defs/nonEmptyString"
+					}
+				}
+			}
+		}
+	}
+}

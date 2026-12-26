@@ -1,0 +1,4 @@
+source = "https://github.com/limen-luau/limen"
+path = "schemas"
+commit = "4ae83ae433e53e1301117fd1db11cc4dfd627bac"
+modifications = "the root keywords layer and version renamed x-limen-layer and x-limen-version; files re-serialized with tab indentation"

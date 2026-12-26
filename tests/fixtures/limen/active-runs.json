@@ -1,0 +1,95 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "schema:/active-runs.json",
+	"x-limen-version": "0.1.0",
+	"x-limen-layer": "socket",
+	"title": "Active runs index",
+	"description": "Index of active runs in a runs directory that have not finished or stopped, replaced atomically as runs progress.",
+	"type": "object",
+	"required": [
+		"version",
+		"updated",
+		"runs"
+	],
+	"additionalProperties": false,
+	"properties": {
+		"version": {
+			"description": "Active-runs index format version, currently 1.",
+			"type": "integer",
+			"const": 1
+		},
+		"updated": {
+			"$ref": "schema:/run-event.json#/$defs/timestamp",
+			"description": "ISO 8601 UTC time when this index snapshot was written."
+		},
+		"runs": {
+			"description": "Active runs, ordered by run identifier.",
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/activeRun"
+			}
+		}
+	},
+	"$defs": {
+		"runState": {
+			"description": "Current operational state of an active run.",
+			"type": "string",
+			"enum": [
+				"working",
+				"waiting-for-client",
+				"awaiting-answer"
+			]
+		},
+		"activeRun": {
+			"description": "Summary entry for one active run.",
+			"type": "object",
+			"required": [
+				"id",
+				"workflow",
+				"state",
+				"seq",
+				"at",
+				"dir"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"id": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Run identifier."
+				},
+				"workflow": {
+					"$ref": "schema:/workflow.json#/$defs/workflowId",
+					"description": "Workflow identifier."
+				},
+				"target": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Target identifier, when known."
+				},
+				"brief": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Brief identifier, when known."
+				},
+				"node": {
+					"$ref": "schema:/workflow.json#/$defs/workflowId",
+					"description": "Identifier of the workflow node the run is currently on, when applicable."
+				},
+				"state": {
+					"$ref": "#/$defs/runState",
+					"description": "Whether the run is working, waiting for a client, or awaiting a person's answer."
+				},
+				"seq": {
+					"$ref": "schema:/run-event.json#/$defs/seq",
+					"description": "Sequence number of the last event written to the run's event log."
+				},
+				"at": {
+					"$ref": "schema:/run-event.json#/$defs/timestamp",
+					"description": "ISO 8601 UTC timestamp of the last event written to the run's event log."
+				},
+				"dir": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Path to the run's directory."
+				}
+			}
+		}
+	}
+}

@@ -1,0 +1,187 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "schema:/pack.json",
+	"x-limen-version": "0.6.0",
+	"x-limen-layer": "socket",
+	"title": "Pack manifest",
+	"description": "Manifest of one context pack layer: its identity, version, lower layers it extends, relative paths to its roles, policies, templates, workflow overrides, launchers and document kinds, optional guides and checks declared for seated runs, plus entries removed from lower layers.",
+	"type": "object",
+	"required": [
+		"id",
+		"version",
+		"extends",
+		"roles"
+	],
+	"additionalProperties": false,
+	"properties": {
+		"id": {
+			"$ref": "schema:/common.json#/$defs/packId",
+			"description": "Unique identifier for this pack, flat or @<library>/<pack>."
+		},
+		"version": {
+			"$ref": "schema:/common.json#/$defs/version",
+			"description": "Pack version in major.minor.patch form."
+		},
+		"extends": {
+			"type": "array",
+			"description": "Pinned lower pack layers composed beneath this one, lowest first.",
+			"items": {
+				"$ref": "schema:/common.json#/$defs/packRef"
+			}
+		},
+		"roles": {
+			"type": "array",
+			"description": "Relative paths inside the pack to role JSON files.",
+			"items": {
+				"$ref": "schema:/common.json#/$defs/jsonFile"
+			}
+		},
+		"policies": {
+			"type": "object",
+			"description": "Policy JSON files inside the pack, keyed by policy kind id.",
+			"propertyNames": {
+				"$ref": "schema:/common.json#/$defs/id"
+			},
+			"additionalProperties": {
+				"$ref": "schema:/common.json#/$defs/jsonFile"
+			}
+		},
+		"templates": {
+			"type": "object",
+			"description": "Template files inside the pack, keyed by template name id.",
+			"propertyNames": {
+				"$ref": "schema:/common.json#/$defs/id"
+			},
+			"additionalProperties": {
+				"$ref": "schema:/common.json#/$defs/relativeFile"
+			}
+		},
+		"workflows": {
+			"type": "object",
+			"description": "Workflow override JSON files inside the pack, keyed by workflow id.",
+			"propertyNames": {
+				"$ref": "schema:/common.json#/$defs/id"
+			},
+			"additionalProperties": {
+				"$ref": "schema:/common.json#/$defs/jsonFile"
+			}
+		},
+		"launchers": {
+			"type": "object",
+			"description": "Launcher JSON files inside the pack, keyed by launcher id.",
+			"propertyNames": {
+				"$ref": "schema:/common.json#/$defs/id"
+			},
+			"additionalProperties": {
+				"$ref": "schema:/common.json#/$defs/jsonFile"
+			}
+		},
+		"kinds": {
+			"type": "object",
+			"description": "Document kind JSON files inside the pack, keyed by kind id.",
+			"propertyNames": {
+				"$ref": "schema:/common.json#/$defs/id"
+			},
+			"additionalProperties": {
+				"$ref": "schema:/common.json#/$defs/jsonFile"
+			}
+		},
+		"guides": {
+			"type": "array",
+			"description": "Ordered Markdown guides declared by this pack to embed in agent packets whenever a target seats it.",
+			"minItems": 1,
+			"items": {
+				"$ref": "#/$defs/packGuide"
+			}
+		},
+		"checks": {
+			"type": "array",
+			"description": "Ordered checks declared by this pack to run whenever a target seats it.",
+			"minItems": 1,
+			"items": {
+				"$ref": "#/$defs/packCheck"
+			}
+		},
+		"requires": {
+			"type": "object",
+			"description": "Compatible host API version ranges required by this pack.",
+			"additionalProperties": false,
+			"properties": {
+				"limen": {
+					"$ref": "schema:/common.json#/$defs/versionRange",
+					"description": "Semantic version range for the published pack helper API."
+				}
+			}
+		},
+		"review": {
+			"type": "array",
+			"description": "Items a person should check before trusting a drafted pack.",
+			"minItems": 1,
+			"items": {
+				"$ref": "schema:/common.json#/$defs/nonEmptyString"
+			}
+		},
+		"remove": {
+			"type": "object",
+			"description": "Entries from lower layers removed by id.",
+			"additionalProperties": false,
+			"properties": {
+				"roles": {
+					"$ref": "schema:/common.json#/$defs/idList"
+				}
+			}
+		}
+	},
+	"$defs": {
+		"packGuide": {
+			"type": "object",
+			"description": "One guide declared by a pack: a unique id sharing a namespace with pack checks, a pack-relative Markdown file path, and a one-line claim saying what the guide asks of the writer.",
+			"required": [
+				"id",
+				"path",
+				"claim"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"id": {
+					"$ref": "schema:/common.json#/$defs/id"
+				},
+				"path": {
+					"$ref": "schema:/common.json#/$defs/relativeFile",
+					"pattern": "\\.(?:[Mm][Dd]|[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn])$",
+					"description": "Pack-relative path to a Markdown (.md or .markdown) file."
+				},
+				"claim": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"pattern": "^[^\\r\\n]+$",
+					"description": "One line saying what the guide asks of the writer."
+				}
+			}
+		},
+		"packCheck": {
+			"type": "object",
+			"description": "One check declared by a pack; run arguments may contain {pack}, {snapshot}, {settings}, and {findings}.",
+			"required": [
+				"id",
+				"claim",
+				"run"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"id": {
+					"$ref": "schema:/common.json#/$defs/id"
+				},
+				"claim": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"run": {
+					"type": "array",
+					"minItems": 1,
+					"items": {
+						"$ref": "schema:/common.json#/$defs/nonEmptyString"
+					}
+				}
+			}
+		}
+	}
+}

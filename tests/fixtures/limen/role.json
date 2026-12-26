@@ -1,0 +1,100 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "schema:/role.json",
+	"x-limen-version": "0.1.0",
+	"x-limen-layer": "socket",
+	"title": "Role",
+	"description": "A composed role charter declaring ownership, read boundaries, forbidden paths and vocabulary, and exposed contracts. A layer may also write a partial role overlay matching #/$defs/part.",
+	"$ref": "#/$defs/part",
+	"type": "object",
+	"required": [
+		"id",
+		"label",
+		"audience",
+		"owns",
+		"reads",
+		"forbids",
+		"exposes"
+	],
+	"properties": {
+		"reads": {
+			"type": "object",
+			"required": [
+				"targets",
+				"pack"
+			]
+		},
+		"forbids": {
+			"type": "object",
+			"required": [
+				"paths",
+				"vocabulary"
+			]
+		}
+	},
+	"$defs": {
+		"part": {
+			"title": "Partial role",
+			"description": "A layer's role file: id is required and every other field, including fields inside reads and forbids, is optional so lower layers can supply the rest.",
+			"type": "object",
+			"required": [
+				"id"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"id": {
+					"$ref": "schema:/common.json#/$defs/id",
+					"description": "Unique role identifier."
+				},
+				"label": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Human-readable title for the role."
+				},
+				"audience": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Who the role's output is written for."
+				},
+				"owns": {
+					"$ref": "schema:/common.json#/$defs/targetGlobs",
+					"description": "Paths this role is responsible for, per target."
+				},
+				"reads": {
+					"type": "object",
+					"description": "Target and pack paths this role may read.",
+					"additionalProperties": false,
+					"properties": {
+						"targets": {
+							"$ref": "schema:/common.json#/$defs/targetGlobs"
+						},
+						"pack": {
+							"type": "array",
+							"items": {
+								"$ref": "schema:/common.json#/$defs/glob"
+							}
+						}
+					}
+				},
+				"forbids": {
+					"type": "object",
+					"description": "Paths and vocabulary that must never reach this role or appear in its output.",
+					"additionalProperties": false,
+					"properties": {
+						"paths": {
+							"$ref": "schema:/common.json#/$defs/targetGlobs"
+						},
+						"vocabulary": {
+							"type": "array",
+							"items": {
+								"$ref": "schema:/common.json#/$defs/nonEmptyString"
+							}
+						}
+					}
+				},
+				"exposes": {
+					"$ref": "schema:/common.json#/$defs/targetGlobs",
+					"description": "Paths other roles may read as this role's contract, per target."
+				}
+			}
+		}
+	}
+}

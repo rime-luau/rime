@@ -1,0 +1,304 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "schema:/coordinate.json",
+	"x-limen-version": "0.1.0",
+	"x-limen-layer": "socket",
+	"title": "Coordinate report",
+	"description": "Read-only live state across a workspace's targets or a single target: running runs, runs waiting at human nodes with resume commands, accepted runs not yet reachable from their base branch with merge commands, queued briefs, and typed document counts by kind and derived status.",
+	"type": "object",
+	"required": [
+		"version",
+		"targets"
+	],
+	"additionalProperties": false,
+	"properties": {
+		"version": {
+			"description": "Coordinate report format version, currently 1.",
+			"type": "integer",
+			"const": 1
+		},
+		"workspace": {
+			"$ref": "schema:/common.json#/$defs/nonEmptyString",
+			"description": "Path to the workspace file when coordinating a workspace, omitted for a single target."
+		},
+		"targets": {
+			"description": "Ordered list of targets inspected, each either loaded with live state or reported with its load error.",
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/targetState"
+			}
+		}
+	},
+	"$defs": {
+		"runningStanding": {
+			"description": "Standing of a run that is still in progress or awaiting a client.",
+			"type": "string",
+			"enum": [
+				"unfinished",
+				"client"
+			]
+		},
+		"runningRun": {
+			"description": "One run whose standing is unfinished or client.",
+			"type": "object",
+			"required": [
+				"id",
+				"standing"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"id": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Run identifier."
+				},
+				"standing": {
+					"$ref": "#/$defs/runningStanding",
+					"description": "Current standing of the run."
+				},
+				"node": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Workflow node the run is on or next to visit, when known."
+				},
+				"brief": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Brief identifier associated with the run, when known."
+				},
+				"attempt": {
+					"type": "integer",
+					"minimum": 1,
+					"description": "Open attempt number, when the run is at an agent attempt."
+				},
+				"started": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "ISO 8601 UTC timestamp when the run started, when recorded."
+				}
+			}
+		},
+		"waitingRun": {
+			"description": "One run waiting at a human node, with its question and resume command.",
+			"type": "object",
+			"required": [
+				"id",
+				"node",
+				"question",
+				"resume"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"id": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Run identifier."
+				},
+				"node": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Human node identifier."
+				},
+				"question": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Question waiting for an answer."
+				},
+				"resume": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Command to resume the run with an answer."
+				},
+				"options": {
+					"type": "array",
+					"minItems": 1,
+					"items": {
+						"$ref": "schema:/common.json#/$defs/nonEmptyString"
+					},
+					"description": "Allowed answer options, when declared on the waiting node."
+				},
+				"brief": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Brief identifier associated with the run, when known."
+				},
+				"started": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "ISO 8601 UTC timestamp when the run started, when recorded."
+				}
+			}
+		},
+		"unlandedRun": {
+			"description": "One accepted run whose recorded head is not reachable from the target's base branch, or whose integration recorded no head.",
+			"type": "object",
+			"required": [
+				"id"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"id": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Run identifier."
+				},
+				"brief": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Brief identifier associated with the run, when known."
+				},
+				"branch": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Branch recorded by integration, when present."
+				},
+				"base": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Target base branch checked for ancestry, when known."
+				},
+				"head": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Commit SHA recorded by integration, omitted when integration recorded no head."
+				},
+				"merge": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Command to merge the accepted branch into the target checkout, when known."
+				},
+				"note": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Explanation when ancestry could not be checked or integration recorded a note."
+				}
+			}
+		},
+		"documentKindSummary": {
+			"description": "Counts of typed documents for one kind, broken down by derived status when statuses exist.",
+			"type": "object",
+			"required": [
+				"kind",
+				"total"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"kind": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Document kind identifier."
+				},
+				"total": {
+					"type": "integer",
+					"minimum": 1,
+					"description": "Total number of typed documents of this kind."
+				},
+				"byStatus": {
+					"type": "object",
+					"minProperties": 1,
+					"propertyNames": {
+						"type": "string",
+						"minLength": 1,
+						"pattern": "^\\S+$"
+					},
+					"additionalProperties": {
+						"type": "integer",
+						"minimum": 1
+					},
+					"description": "Counts of documents by derived status word, omitted when no documents of this kind carry a derived status."
+				}
+			}
+		},
+		"loadedTarget": {
+			"description": "Live state read from the machine for one target that loaded cleanly.",
+			"type": "object",
+			"required": [
+				"ok",
+				"id",
+				"path",
+				"checkout",
+				"running",
+				"waiting",
+				"unlanded",
+				"queued"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"ok": {
+					"type": "boolean",
+					"const": true,
+					"description": "True when the target loaded cleanly."
+				},
+				"id": {
+					"$ref": "schema:/common.json#/$defs/id",
+					"description": "Target identifier."
+				},
+				"path": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Path configured in the workspace file, or resolved target path for single-target mode."
+				},
+				"checkout": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Normalized absolute path to the target checkout."
+				},
+				"running": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/runningRun"
+					},
+					"description": "Runs whose standing is unfinished or client."
+				},
+				"waiting": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/waitingRun"
+					},
+					"description": "Runs waiting at a human node."
+				},
+				"unlanded": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/unlandedRun"
+					},
+					"description": "Accepted runs not yet reachable from the target's base branch, or lacking a recorded integration head."
+				},
+				"queued": {
+					"type": "array",
+					"items": {
+						"$ref": "schema:/common.json#/$defs/nonEmptyString"
+					},
+					"description": "Brief identifiers waiting in the target's queued folder, sorted."
+				},
+				"documents": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/documentKindSummary"
+					},
+					"description": "Typed document counts by kind and derived status, present when the target's active packs declare kinds and omitted otherwise."
+				}
+			}
+		},
+		"failedTarget": {
+			"description": "A target entry that failed to load, reported in place with its reason.",
+			"type": "object",
+			"required": [
+				"ok",
+				"path",
+				"error"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"ok": {
+					"type": "boolean",
+					"const": false,
+					"description": "False when the target failed to load."
+				},
+				"id": {
+					"$ref": "schema:/common.json#/$defs/id",
+					"description": "Expected or parsed target identifier, when known."
+				},
+				"path": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Path configured in the workspace file or target path that failed."
+				},
+				"error": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Reason the target failed to load."
+				}
+			}
+		},
+		"targetState": {
+			"description": "Either a loaded target's live state or an in-place load failure.",
+			"oneOf": [
+				{
+					"$ref": "#/$defs/loadedTarget"
+				},
+				{
+					"$ref": "#/$defs/failedTarget"
+				}
+			]
+		}
+	}
+}

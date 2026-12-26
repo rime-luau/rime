@@ -1,0 +1,319 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "schema:/snapshot.json",
+	"x-limen-version": "0.3.0",
+	"x-limen-layer": "socket",
+	"title": "Gate snapshot",
+	"description": "The run state written outside the worktree before a gate node runs, giving a check script everything it needs without access to internal run state or tools.",
+	"type": "object",
+	"required": [
+		"version",
+		"run",
+		"node",
+		"attempt",
+		"changed",
+		"paths",
+		"policies"
+	],
+	"additionalProperties": false,
+	"properties": {
+		"version": {
+			"description": "Snapshot format version, currently 1.",
+			"type": "integer",
+			"const": 1
+		},
+		"run": {
+			"$ref": "schema:/common.json#/$defs/nonEmptyString",
+			"description": "Identifier of the run."
+		},
+		"node": {
+			"$ref": "schema:/workflow.json#/$defs/workflowId",
+			"description": "Identifier of the gate node about to run."
+		},
+		"attempt": {
+			"description": "Attempt number (for an agent check) or visit number (for a path gate), starting at 1.",
+			"type": "integer",
+			"minimum": 1
+		},
+		"worktree": {
+			"$ref": "schema:/common.json#/$defs/nonEmptyString",
+			"description": "Path to the run's worktree directory, when the run has one."
+		},
+		"base": {
+			"$ref": "schema:/common.json#/$defs/nonEmptyString",
+			"description": "Base commit SHA the worktree branched from, when the run has one."
+		},
+		"head": {
+			"$ref": "schema:/common.json#/$defs/nonEmptyString",
+			"description": "Current HEAD commit SHA of the worktree, when the run has one."
+		},
+		"changed": {
+			"description": "Uncommitted changes reported by git status -z in the worktree, each a two-character status code and an unquoted relative path.",
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/changedFile"
+			}
+		},
+		"paths": {
+			"description": "Paths reported by the client's tool calls for the attempt being judged.",
+			"type": "array",
+			"items": {
+				"$ref": "schema:/common.json#/$defs/nonEmptyString"
+			}
+		},
+		"role": {
+			"$ref": "#/$defs/roleScope",
+			"description": "The active role's identifier and its scope resolved for the run's target, when known."
+		},
+		"policies": {
+			"description": "Composed policies of the role's pack, keyed by policy kind.",
+			"type": "object",
+			"propertyNames": {
+				"$ref": "schema:/common.json#/$defs/id"
+			},
+			"additionalProperties": {
+				"$ref": "#/$defs/composedPolicy"
+			}
+		},
+		"brief": {
+			"$ref": "schema:/common.json#/$defs/nonEmptyString",
+			"description": "Path to the run's brief file, when the run has one."
+		},
+		"plan": {
+			"$ref": "schema:/common.json#/$defs/nonEmptyString",
+			"description": "Path to the session's commit plan file in the worktree, when the run has one."
+		},
+		"allowNoChange": {
+			"description": "Whether the judged agent node may close with no changed files and no commit plan, or with an empty commit plan.",
+			"type": "boolean"
+		},
+		"flags": {
+			"description": "Brief flags the judged session's commit plan must answer, when any apply.",
+			"type": "array",
+			"items": {
+				"$ref": "schema:/common.json#/$defs/nonEmptyString"
+			}
+		},
+		"handoff": {
+			"$ref": "schema:/common.json#/$defs/nonEmptyString",
+			"description": "Path to the run's handoff file, when the run has one."
+		},
+		"receiver": {
+			"$ref": "#/$defs/handoffReceiver",
+			"description": "The receiving node, its role scope, its declared inputs, and the pack's roles resolved for the target, when a handoff has a receiver with a role."
+		},
+		"seen": {
+			"$ref": "#/$defs/seenInputs",
+			"description": "Inputs the handoff sender recorded reading, when present."
+		}
+	},
+	"$defs": {
+		"changedFile": {
+			"description": "One entry from git status --porcelain=v1 -z: its two-character status code and its path.",
+			"type": "object",
+			"required": [
+				"code",
+				"path"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"code": {
+					"type": "string",
+					"minLength": 2,
+					"maxLength": 2,
+					"description": "Two-character porcelain v1 git status code."
+				},
+				"path": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Unquoted path relative to the worktree root."
+				}
+			}
+		},
+		"roleScope": {
+			"description": "A role's identifier and its ownership, read, forbid, and expose globs resolved for the run's target.",
+			"type": "object",
+			"required": [
+				"id",
+				"owns",
+				"reads",
+				"forbids",
+				"exposes"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"id": {
+					"$ref": "schema:/common.json#/$defs/id",
+					"description": "Role identifier."
+				},
+				"owns": {
+					"type": "array",
+					"description": "Globs of paths this role owns in the run's target.",
+					"items": {
+						"$ref": "schema:/common.json#/$defs/glob"
+					}
+				},
+				"reads": {
+					"type": "object",
+					"description": "Target and pack paths this role may read.",
+					"required": [
+						"targets",
+						"pack"
+					],
+					"additionalProperties": false,
+					"properties": {
+						"targets": {
+							"type": "array",
+							"items": {
+								"$ref": "schema:/common.json#/$defs/glob"
+							}
+						},
+						"pack": {
+							"type": "array",
+							"items": {
+								"$ref": "schema:/common.json#/$defs/glob"
+							}
+						}
+					}
+				},
+				"forbids": {
+					"type": "object",
+					"description": "Forbidden target paths and vocabulary for this role.",
+					"required": [
+						"paths",
+						"vocabulary"
+					],
+					"additionalProperties": false,
+					"properties": {
+						"paths": {
+							"type": "array",
+							"items": {
+								"$ref": "schema:/common.json#/$defs/glob"
+							}
+						},
+						"vocabulary": {
+							"type": "array",
+							"items": {
+								"$ref": "schema:/common.json#/$defs/nonEmptyString"
+							}
+						}
+					}
+				},
+				"exposes": {
+					"type": "array",
+					"description": "Globs of paths this role exposes in the run's target.",
+					"items": {
+						"$ref": "schema:/common.json#/$defs/glob"
+					}
+				}
+			}
+		},
+		"policyLayer": {
+			"description": "One pack layer that contributed to a composed policy.",
+			"type": "object",
+			"required": [
+				"pack",
+				"source"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"pack": {
+					"$ref": "schema:/common.json#/$defs/packId",
+					"description": "Identifier of the pack layer."
+				},
+				"source": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Where the layer's rules come from."
+				}
+			}
+		},
+		"composedPolicy": {
+			"description": "One composed policy from the pack, its contributing layers lowest first and its active rules.",
+			"type": "object",
+			"required": [
+				"kind",
+				"layers",
+				"rules"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"kind": {
+					"$ref": "schema:/common.json#/$defs/id",
+					"description": "Policy kind identifier."
+				},
+				"layers": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/policyLayer"
+					}
+				},
+				"rules": {
+					"type": "array",
+					"items": {
+						"$ref": "schema:/policy.json#/$defs/rule"
+					}
+				}
+			}
+		},
+		"handoffReceiver": {
+			"description": "The receiving node of a handoff and the pack roles resolved for the target.",
+			"type": "object",
+			"required": [
+				"node",
+				"role",
+				"inputs",
+				"roles"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"node": {
+					"$ref": "schema:/workflow.json#/$defs/workflowId",
+					"description": "Identifier of the node that receives the handoff."
+				},
+				"role": {
+					"$ref": "#/$defs/roleScope",
+					"description": "The receiving role's scope resolved for the run's target."
+				},
+				"inputs": {
+					"description": "Inputs declared by the receiving node.",
+					"type": "array",
+					"items": {
+						"$ref": "schema:/common.json#/$defs/nonEmptyString"
+					}
+				},
+				"roles": {
+					"description": "Every role of the target's pack resolved for the run's target.",
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/roleScope"
+					}
+				},
+				"target": {
+					"$ref": "schema:/common.json#/$defs/id",
+					"description": "Identifier of the run's target, when known."
+				}
+			}
+		},
+		"seenInputs": {
+			"description": "The inputs a handoff sender recorded reading during its attempt.",
+			"type": "object",
+			"required": [
+				"dir",
+				"files"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"dir": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Directory holding the recorded input files."
+				},
+				"files": {
+					"description": "Relative paths of the recorded input files under dir.",
+					"type": "array",
+					"items": {
+						"$ref": "schema:/common.json#/$defs/nonEmptyString"
+					}
+				}
+			}
+		}
+	}
+}

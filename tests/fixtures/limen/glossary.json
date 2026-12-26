@@ -1,0 +1,44 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "schema:/glossary.json",
+	"x-limen-version": "0.1.0",
+	"x-limen-layer": "socket",
+	"title": "Glossary",
+	"description": "The single definition of socket, plug, seat, pack, and the set of layers a published schema may declare (socket, plug or seat). Other schemas reference these terms rather than redefining them.",
+	"$defs": {
+		"layer": {
+			"title": "Layer",
+			"description": "The layer a published schema belongs to: socket, plug or seat.",
+			"type": "string",
+			"enum": [
+				"socket",
+				"plug",
+				"seat"
+			]
+		},
+		"socket": {
+			"title": "Socket",
+			"description": "A published, versioned schema for the shape something must fill, such as a check, a version scheme, a release, a build, an install or an instance.",
+			"type": "string",
+			"const": "socket"
+		},
+		"plug": {
+			"title": "Plug",
+			"description": "One reusable thing made to fit a socket, naming no project, such as semver, Conventional Commits or a no-worse count.",
+			"type": "string",
+			"const": "plug"
+		},
+		"seat": {
+			"title": "Seat",
+			"description": "Where a plug sits in a socket inside one project, with that project's notes beside it; the notes live with the seat, never in the plug.",
+			"type": "string",
+			"const": "seat"
+		},
+		"pack": {
+			"title": "Pack",
+			"description": "The distributable container. It may hold sockets, plugs, seats, roles and workflows, any of them, and each piece in it says which it is.",
+			"type": "string",
+			"const": "pack"
+		}
+	}
+}

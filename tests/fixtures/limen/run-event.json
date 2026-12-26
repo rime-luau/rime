@@ -1,0 +1,875 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "schema:/run-event.json",
+	"x-limen-version": "0.8.0",
+	"x-limen-layer": "socket",
+	"title": "Run event",
+	"description": "One line of a run's append-only event log (events.jsonl), recording lifecycle transitions for the run, its nodes, pins, agent attempts, client resume notes, client sessions, checks, human answers, and review-note command warnings.",
+	"type": "object",
+	"oneOf": [
+		{
+			"$ref": "#/$defs/runStarted"
+		},
+		{
+			"$ref": "#/$defs/runResumed"
+		},
+		{
+			"$ref": "#/$defs/nodeOpened"
+		},
+		{
+			"$ref": "#/$defs/attemptNoted"
+		},
+		{
+			"$ref": "#/$defs/attemptStarted"
+		},
+		{
+			"$ref": "#/$defs/sessionStarted"
+		},
+		{
+			"$ref": "#/$defs/sessionEnded"
+		},
+		{
+			"$ref": "#/$defs/checksStarted"
+		},
+		{
+			"$ref": "#/$defs/checkPassed"
+		},
+		{
+			"$ref": "#/$defs/checkFailed"
+		},
+		{
+			"$ref": "#/$defs/answerAwaited"
+		},
+		{
+			"$ref": "#/$defs/answerGiven"
+		},
+		{
+			"$ref": "#/$defs/answerWarned"
+		},
+		{
+			"$ref": "#/$defs/runPinned"
+		},
+		{
+			"$ref": "#/$defs/nodeClosed"
+		},
+		{
+			"$ref": "#/$defs/runFinished"
+		},
+		{
+			"$ref": "#/$defs/runStopped"
+		},
+		{
+			"$ref": "#/$defs/clientQuota"
+		}
+	],
+	"$defs": {
+		"timestamp": {
+			"description": "ISO 8601 UTC timestamp string.",
+			"type": "string",
+			"pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$"
+		},
+		"seq": {
+			"description": "Monotonically increasing event sequence number within a run, starting at 1.",
+			"type": "integer",
+			"minimum": 1
+		},
+		"nodeKind": {
+			"description": "Workflow node kind.",
+			"type": "string",
+			"enum": [
+				"deterministic",
+				"gate",
+				"agent",
+				"human"
+			]
+		},
+		"policyMode": {
+			"description": "Run policy mode.",
+			"type": "string",
+			"enum": [
+				"interactive",
+				"chained"
+			]
+		},
+		"sessionOutcome": {
+			"description": "How a client session ended.",
+			"type": "string",
+			"enum": [
+				"finished",
+				"failed",
+				"timed-out",
+				"unstarted",
+				"exhausted",
+				"interrupted",
+				"refused"
+			]
+		},
+		"pinValue": {
+			"description": "A scalar pin value recorded in the event log.",
+			"type": [
+				"string",
+				"number",
+				"boolean"
+			]
+		},
+		"runStarted": {
+			"description": "Emitted when a new run is created.",
+			"type": "object",
+			"required": [
+				"at",
+				"run",
+				"seq",
+				"kind",
+				"workflow",
+				"version",
+				"policy"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "#/$defs/timestamp"
+				},
+				"run": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "run.started"
+				},
+				"workflow": {
+					"$ref": "schema:/workflow.json#/$defs/workflowId"
+				},
+				"version": {
+					"$ref": "schema:/common.json#/$defs/version"
+				},
+				"policy": {
+					"$ref": "#/$defs/policyMode"
+				},
+				"target": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				}
+			}
+		},
+		"runResumed": {
+			"description": "Emitted when a paused or interrupted run resumes execution.",
+			"type": "object",
+			"required": [
+				"at",
+				"run",
+				"seq",
+				"kind"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "#/$defs/timestamp"
+				},
+				"run": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "run.resumed"
+				},
+				"node": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				}
+			}
+		},
+		"nodeOpened": {
+			"description": "Emitted when a workflow node begins a visit.",
+			"type": "object",
+			"required": [
+				"at",
+				"run",
+				"seq",
+				"kind",
+				"node",
+				"nodeKind"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "#/$defs/timestamp"
+				},
+				"run": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "node.opened"
+				},
+				"node": {
+					"$ref": "schema:/workflow.json#/$defs/workflowId"
+				},
+				"nodeKind": {
+					"$ref": "#/$defs/nodeKind"
+				},
+				"role": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				}
+			}
+		},
+		"attemptNoted": {
+			"description": "Emitted when a person gives a note to open the next attempt of an agent node waiting on a client.",
+			"type": "object",
+			"required": [
+				"at",
+				"run",
+				"seq",
+				"kind",
+				"node",
+				"attempt",
+				"by",
+				"name",
+				"note"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "#/$defs/timestamp"
+				},
+				"run": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "attempt.noted"
+				},
+				"node": {
+					"$ref": "schema:/workflow.json#/$defs/workflowId"
+				},
+				"attempt": {
+					"type": "integer",
+					"minimum": 1
+				},
+				"by": {
+					"type": "string",
+					"const": "person"
+				},
+				"name": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"note": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				}
+			}
+		},
+		"attemptStarted": {
+			"description": "Emitted when an agent node opens a new attempt and writes its packet.",
+			"type": "object",
+			"required": [
+				"at",
+				"run",
+				"seq",
+				"kind",
+				"node",
+				"attempt"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "#/$defs/timestamp"
+				},
+				"run": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "attempt.started"
+				},
+				"node": {
+					"$ref": "schema:/workflow.json#/$defs/workflowId"
+				},
+				"attempt": {
+					"type": "integer",
+					"minimum": 1
+				}
+			}
+		},
+		"sessionStarted": {
+			"description": "Emitted when a launcher starts a client session for an open agent attempt.",
+			"type": "object",
+			"required": [
+				"at",
+				"run",
+				"seq",
+				"kind",
+				"node",
+				"attempt",
+				"launcher"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "#/$defs/timestamp"
+				},
+				"run": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "session.started"
+				},
+				"node": {
+					"$ref": "schema:/workflow.json#/$defs/workflowId"
+				},
+				"attempt": {
+					"type": "integer",
+					"minimum": 1
+				},
+				"launcher": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"model": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"transcript": {
+					"$ref": "schema:/common.json#/$defs/relativeFile"
+				}
+			}
+		},
+		"sessionReported": {
+			"description": "Post-session facts reported by a launcher's report plug.",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"models": {
+					"type": "array",
+					"minItems": 1,
+					"items": {
+						"$ref": "schema:/common.json#/$defs/nonEmptyString"
+					}
+				}
+			}
+		},
+		"sessionEnded": {
+			"description": "Emitted when a client session completes or terminates on an agent attempt.",
+			"type": "object",
+			"required": [
+				"at",
+				"run",
+				"seq",
+				"kind",
+				"node",
+				"attempt",
+				"outcome"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "#/$defs/timestamp"
+				},
+				"run": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "session.ended"
+				},
+				"node": {
+					"$ref": "schema:/workflow.json#/$defs/workflowId"
+				},
+				"attempt": {
+					"type": "integer",
+					"minimum": 1
+				},
+				"launcher": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"outcome": {
+					"$ref": "#/$defs/sessionOutcome"
+				},
+				"reason": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"reported": {
+					"$ref": "#/$defs/sessionReported"
+				},
+				"reportError": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				}
+			}
+		},
+		"clientQuota": {
+			"description": "Emitted when a client reports its account's quota is reached; the same attempt is retried once it resets, or the node is left open when the wait would pass its remaining time.",
+			"type": "object",
+			"required": [
+				"at",
+				"run",
+				"seq",
+				"kind",
+				"node",
+				"attempt",
+				"resets",
+				"wait"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "#/$defs/timestamp"
+				},
+				"run": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "client.quota"
+				},
+				"node": {
+					"$ref": "schema:/workflow.json#/$defs/workflowId"
+				},
+				"attempt": {
+					"type": "integer",
+					"minimum": 1
+				},
+				"launcher": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"resets": {
+					"$ref": "#/$defs/timestamp"
+				},
+				"wait": {
+					"type": "number",
+					"minimum": 0
+				}
+			}
+		},
+		"checksStarted": {
+			"description": "Emitted when checks begin judging an agent attempt.",
+			"type": "object",
+			"required": [
+				"at",
+				"run",
+				"seq",
+				"kind",
+				"node",
+				"attempt"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "#/$defs/timestamp"
+				},
+				"run": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "checks.started"
+				},
+				"node": {
+					"$ref": "schema:/workflow.json#/$defs/workflowId"
+				},
+				"attempt": {
+					"type": "integer",
+					"minimum": 1
+				}
+			}
+		},
+		"checkPassed": {
+			"description": "Emitted when a check judging an agent attempt passes.",
+			"type": "object",
+			"required": [
+				"at",
+				"run",
+				"seq",
+				"kind",
+				"node",
+				"attempt",
+				"check",
+				"summary"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "#/$defs/timestamp"
+				},
+				"run": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "check.passed"
+				},
+				"node": {
+					"$ref": "schema:/workflow.json#/$defs/workflowId"
+				},
+				"attempt": {
+					"type": "integer",
+					"minimum": 1
+				},
+				"check": {
+					"$ref": "schema:/workflow.json#/$defs/workflowId"
+				},
+				"summary": {
+					"type": "string"
+				}
+			}
+		},
+		"checkFailed": {
+			"description": "Emitted when a check judging an agent attempt fails.",
+			"type": "object",
+			"required": [
+				"at",
+				"run",
+				"seq",
+				"kind",
+				"node",
+				"attempt",
+				"check",
+				"summary"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "#/$defs/timestamp"
+				},
+				"run": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "check.failed"
+				},
+				"node": {
+					"$ref": "schema:/workflow.json#/$defs/workflowId"
+				},
+				"attempt": {
+					"type": "integer",
+					"minimum": 1
+				},
+				"check": {
+					"$ref": "schema:/workflow.json#/$defs/workflowId"
+				},
+				"summary": {
+					"type": "string"
+				}
+			}
+		},
+		"answerAwaited": {
+			"description": "Emitted when a human node pauses the run to await a person's answer.",
+			"type": "object",
+			"required": [
+				"at",
+				"run",
+				"seq",
+				"kind",
+				"node",
+				"question",
+				"options"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "#/$defs/timestamp"
+				},
+				"run": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "answer.awaited"
+				},
+				"node": {
+					"$ref": "schema:/workflow.json#/$defs/workflowId"
+				},
+				"question": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"options": {
+					"type": "array",
+					"minItems": 1,
+					"items": {
+						"$ref": "schema:/common.json#/$defs/nonEmptyString"
+					}
+				}
+			}
+		},
+		"answerGiven": {
+			"description": "Emitted when a human node receives an answer from a person or by policy.",
+			"type": "object",
+			"required": [
+				"at",
+				"run",
+				"seq",
+				"kind",
+				"node",
+				"option",
+				"by"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "#/$defs/timestamp"
+				},
+				"run": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "answer.given"
+				},
+				"node": {
+					"$ref": "schema:/workflow.json#/$defs/workflowId"
+				},
+				"option": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"by": {
+					"type": "string",
+					"enum": [
+						"person",
+						"policy"
+					]
+				},
+				"name": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"to": {
+					"$ref": "schema:/workflow.json#/$defs/workflowId"
+				},
+				"note": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				}
+			}
+		},
+		"answerWarned": {
+			"description": "Emitted when a person's send-back note names a command not on the run's allowed list.",
+			"type": "object",
+			"required": [
+				"at",
+				"run",
+				"seq",
+				"kind",
+				"node",
+				"warning",
+				"commands",
+				"allowed"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "#/$defs/timestamp"
+				},
+				"run": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "answer.warned"
+				},
+				"node": {
+					"$ref": "schema:/workflow.json#/$defs/workflowId"
+				},
+				"to": {
+					"$ref": "schema:/workflow.json#/$defs/workflowId"
+				},
+				"warning": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"commands": {
+					"type": "array",
+					"minItems": 1,
+					"items": {
+						"$ref": "schema:/common.json#/$defs/nonEmptyString"
+					}
+				},
+				"allowed": {
+					"type": "array",
+					"minItems": 1,
+					"items": {
+						"$ref": "schema:/common.json#/$defs/nonEmptyString"
+					}
+				}
+			}
+		},
+		"runPinned": {
+			"description": "Emitted when a node merges scalar pins into run.json.",
+			"type": "object",
+			"required": [
+				"at",
+				"run",
+				"seq",
+				"kind",
+				"node",
+				"pins"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "#/$defs/timestamp"
+				},
+				"run": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "run.pinned"
+				},
+				"node": {
+					"$ref": "schema:/workflow.json#/$defs/workflowId"
+				},
+				"pins": {
+					"type": "object",
+					"minProperties": 1,
+					"propertyNames": {
+						"$ref": "schema:/common.json#/$defs/nonEmptyString"
+					},
+					"additionalProperties": {
+						"$ref": "#/$defs/pinValue"
+					}
+				}
+			}
+		},
+		"nodeClosed": {
+			"description": "Emitted when a workflow node completes its visit.",
+			"type": "object",
+			"required": [
+				"at",
+				"run",
+				"seq",
+				"kind",
+				"node",
+				"nodeKind",
+				"status",
+				"summary"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "#/$defs/timestamp"
+				},
+				"run": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "node.closed"
+				},
+				"node": {
+					"$ref": "schema:/workflow.json#/$defs/workflowId"
+				},
+				"nodeKind": {
+					"$ref": "#/$defs/nodeKind"
+				},
+				"status": {
+					"type": "string",
+					"enum": [
+						"passed",
+						"failed"
+					]
+				},
+				"summary": {
+					"type": "string"
+				}
+			}
+		},
+		"runFinished": {
+			"description": "Emitted when a run completes normally.",
+			"type": "object",
+			"required": [
+				"at",
+				"run",
+				"seq",
+				"kind"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "#/$defs/timestamp"
+				},
+				"run": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "run.finished"
+				}
+			}
+		},
+		"runStopped": {
+			"description": "Emitted when a run stops due to failure, a limit, or an explicit stop request.",
+			"type": "object",
+			"required": [
+				"at",
+				"run",
+				"seq",
+				"kind"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "#/$defs/timestamp"
+				},
+				"run": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "run.stopped"
+				},
+				"node": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"reason": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				}
+			}
+		}
+	}
+}

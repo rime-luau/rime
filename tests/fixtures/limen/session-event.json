@@ -1,0 +1,565 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "schema:/session-event.json",
+	"x-limen-version": "0.4.0",
+	"x-limen-layer": "socket",
+	"title": "Session event",
+	"description": "One line of a session's append-only neutral event log (sessions/<node>-<attempt>-<n>.events.jsonl), holding one client stream reader event with its UTC timestamp and session-local sequence number.",
+	"type": "object",
+	"oneOf": [
+		{
+			"$ref": "#/$defs/initEvent"
+		},
+		{
+			"$ref": "#/$defs/callEvent"
+		},
+		{
+			"$ref": "#/$defs/resultEvent"
+		},
+		{
+			"$ref": "#/$defs/textEvent"
+		},
+		{
+			"$ref": "#/$defs/thoughtEvent"
+		},
+		{
+			"$ref": "#/$defs/planEvent"
+		},
+		{
+			"$ref": "#/$defs/usageEvent"
+		},
+		{
+			"$ref": "#/$defs/permissionEvent"
+		},
+		{
+			"$ref": "#/$defs/scratchEvent"
+		},
+		{
+			"$ref": "#/$defs/doneEvent"
+		}
+	],
+	"$defs": {
+		"seq": {
+			"description": "Monotonically increasing event sequence number within a session, starting at 1.",
+			"type": "integer",
+			"minimum": 1
+		},
+		"tool": {
+			"description": "A tool available to the session, provided by the client or by an MCP server.",
+			"type": "object",
+			"required": [
+				"name"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"name": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"server": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				}
+			}
+		},
+		"mcpServer": {
+			"description": "An MCP server reported by the client on session start.",
+			"type": "object",
+			"required": [
+				"name",
+				"status"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"name": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"status": {
+					"type": "string"
+				}
+			}
+		},
+		"initPayload": {
+			"description": "What the client reported when the session started.",
+			"type": "object",
+			"required": [
+				"tools",
+				"skills",
+				"commands",
+				"plugins",
+				"builtins",
+				"agents",
+				"cwd"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"tools": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/tool"
+					}
+				},
+				"mcpServers": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/mcpServer"
+					}
+				},
+				"skills": {
+					"type": "array",
+					"items": {
+						"$ref": "schema:/common.json#/$defs/nonEmptyString"
+					}
+				},
+				"commands": {
+					"type": "array",
+					"items": {
+						"$ref": "schema:/common.json#/$defs/nonEmptyString"
+					}
+				},
+				"plugins": {
+					"type": "array",
+					"items": {
+						"$ref": "schema:/common.json#/$defs/nonEmptyString"
+					}
+				},
+				"builtins": {
+					"type": "array",
+					"items": {
+						"$ref": "schema:/common.json#/$defs/nonEmptyString"
+					}
+				},
+				"agents": {
+					"type": "array",
+					"items": {
+						"$ref": "schema:/common.json#/$defs/nonEmptyString"
+					}
+				},
+				"model": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"session": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"memory": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"cwd": {
+					"type": "string"
+				}
+			}
+		},
+		"initEvent": {
+			"description": "Emitted when a client reports its initial session capabilities and context.",
+			"type": "object",
+			"required": [
+				"at",
+				"seq",
+				"kind",
+				"init"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "schema:/run-event.json#/$defs/timestamp"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "init"
+				},
+				"init": {
+					"$ref": "#/$defs/initPayload"
+				}
+			}
+		},
+		"callEvent": {
+			"description": "Emitted when the client invokes a tool.",
+			"type": "object",
+			"required": [
+				"at",
+				"seq",
+				"kind",
+				"id",
+				"tool",
+				"input",
+				"paths"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "schema:/run-event.json#/$defs/timestamp"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "call"
+				},
+				"id": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"server": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"tool": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"input": {
+					"type": "object"
+				},
+				"paths": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			}
+		},
+		"resultEvent": {
+			"description": "Emitted when a tool call returns its result.",
+			"type": "object",
+			"required": [
+				"at",
+				"seq",
+				"kind",
+				"id",
+				"text",
+				"isError"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "schema:/run-event.json#/$defs/timestamp"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "result"
+				},
+				"id": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"text": {
+					"type": "string"
+				},
+				"isError": {
+					"type": "boolean"
+				}
+			}
+		},
+		"textEvent": {
+			"description": "Emitted when the agent produces assistant text.",
+			"type": "object",
+			"required": [
+				"at",
+				"seq",
+				"kind",
+				"text"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "schema:/run-event.json#/$defs/timestamp"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "text"
+				},
+				"text": {
+					"type": "string"
+				}
+			}
+		},
+		"thoughtEvent": {
+			"description": "Emitted when the agent produces internal reasoning text.",
+			"type": "object",
+			"required": [
+				"at",
+				"seq",
+				"kind",
+				"text"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "schema:/run-event.json#/$defs/timestamp"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "thought"
+				},
+				"text": {
+					"type": "string"
+				}
+			}
+		},
+		"planEntry": {
+			"description": "One entry of an agent's plan with its current status.",
+			"type": "object",
+			"required": [
+				"content",
+				"status"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"content": {
+					"type": "string"
+				},
+				"status": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"priority": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				}
+			}
+		},
+		"planEvent": {
+			"description": "Emitted when the agent reports or updates its plan.",
+			"type": "object",
+			"required": [
+				"at",
+				"seq",
+				"kind",
+				"entries"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "schema:/run-event.json#/$defs/timestamp"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "plan"
+				},
+				"entries": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/planEntry"
+					}
+				}
+			}
+		},
+		"usageCost": {
+			"description": "Cumulative monetary cost reported with a usage update.",
+			"type": "object",
+			"required": [
+				"amount",
+				"currency"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"amount": {
+					"$ref": "schema:/common.json#/$defs/nonNegativeNumber"
+				},
+				"currency": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				}
+			}
+		},
+		"usageEvent": {
+			"description": "Emitted when the client reports context window or token usage.",
+			"type": "object",
+			"required": [
+				"at",
+				"seq",
+				"kind",
+				"used",
+				"size"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "schema:/run-event.json#/$defs/timestamp"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "usage"
+				},
+				"used": {
+					"type": "integer",
+					"minimum": 0
+				},
+				"size": {
+					"type": "integer",
+					"minimum": 0
+				},
+				"cost": {
+					"$ref": "#/$defs/usageCost"
+				}
+			}
+		},
+		"permissionEvent": {
+			"description": "Emitted when the client asks permission for a tool call and limen answers.",
+			"type": "object",
+			"required": [
+				"at",
+				"seq",
+				"kind",
+				"paths",
+				"decision"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "schema:/run-event.json#/$defs/timestamp"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "permission"
+				},
+				"id": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"tool": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"toolKind": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"command": {
+					"type": "string"
+				},
+				"paths": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"decision": {
+					"type": "string",
+					"enum": [
+						"allow",
+						"reject"
+					]
+				},
+				"optionId": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"reason": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				}
+			}
+		},
+		"scratchEvent": {
+			"description": "Emitted when the client reports its own session scratch folder.",
+			"type": "object",
+			"required": [
+				"at",
+				"seq",
+				"kind",
+				"path"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "schema:/run-event.json#/$defs/timestamp"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "scratch"
+				},
+				"path": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				}
+			}
+		},
+		"doneEvent": {
+			"description": "Emitted when the client finishes or terminates the session.",
+			"type": "object",
+			"required": [
+				"at",
+				"seq",
+				"kind",
+				"ok",
+				"output",
+				"cost",
+				"turns"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"$ref": "schema:/run-event.json#/$defs/timestamp"
+				},
+				"seq": {
+					"$ref": "#/$defs/seq"
+				},
+				"kind": {
+					"type": "string",
+					"const": "done"
+				},
+				"ok": {
+					"type": "boolean"
+				},
+				"output": {
+					"type": "string"
+				},
+				"cost": {
+					"$ref": "schema:/common.json#/$defs/nonNegativeNumber"
+				},
+				"turns": {
+					"type": "integer",
+					"minimum": 0
+				},
+				"reason": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"timedOut": {
+					"type": "boolean"
+				},
+				"exhausted": {
+					"type": "boolean"
+				},
+				"unstarted": {
+					"type": "boolean"
+				},
+				"interrupted": {
+					"type": "boolean"
+				},
+				"refused": {
+					"type": "boolean"
+				},
+				"refusedCommands": {
+					"type": "array",
+					"minItems": 1,
+					"items": {
+						"$ref": "schema:/common.json#/$defs/nonEmptyString"
+					}
+				},
+				"refusedPaths": {
+					"type": "array",
+					"minItems": 1,
+					"items": {
+						"$ref": "schema:/common.json#/$defs/nonEmptyString"
+					}
+				},
+				"quota": {
+					"type": "number",
+					"exclusiveMinimum": 0,
+					"description": "Seconds until the client's account quota resets, when the session ended because it reported the quota reached."
+				}
+			}
+		}
+	}
+}

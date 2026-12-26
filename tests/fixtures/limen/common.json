@@ -1,0 +1,137 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "schema:/common.json",
+	"x-limen-version": "0.3.0",
+	"x-limen-layer": "socket",
+	"title": "Common format primitives",
+	"description": "Shared value shapes referenced by published format schemas: non-empty strings, non-negative numbers, identifiers, identifier lists, versions, pack references, relative paths, directories, sibling paths, globs, and per-target glob maps.",
+	"$defs": {
+		"nonEmptyString": {
+			"description": "A string containing at least one character.",
+			"type": "string",
+			"minLength": 1
+		},
+		"id": {
+			"description": "Lowercase ASCII words joined by single hyphens.",
+			"type": "string",
+			"pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+		},
+		"idList": {
+			"description": "A non-empty list of identifiers.",
+			"type": "array",
+			"minItems": 1,
+			"items": {
+				"$ref": "#/$defs/id"
+			}
+		},
+		"nonNegativeNumber": {
+			"description": "A finite number greater than or equal to zero.",
+			"type": "number",
+			"minimum": 0
+		},
+		"version": {
+			"description": "Three-part numeric version: major.minor.patch.",
+			"type": "string",
+			"pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+		},
+		"versionRange": {
+			"description": "Semantic version range: one or more space-separated comparators (=, >, >=, <, <=, ^, ~ or exact major.minor.patch), optionally joined by ||.",
+			"type": "string",
+			"pattern": "^(?:>=|<=|>|<|=|\\^|~)?[0-9]+\\.[0-9]+\\.[0-9]+(?: +(?:>=|<=|>|<|=|\\^|~)?[0-9]+\\.[0-9]+\\.[0-9]+)*(?: *\\|\\| *(?:>=|<=|>|<|=|\\^|~)?[0-9]+\\.[0-9]+\\.[0-9]+(?: +(?:>=|<=|>|<|=|\\^|~)?[0-9]+\\.[0-9]+\\.[0-9]+)*)*$"
+		},
+		"packId": {
+			"description": "Pack identifier: either a flat lowercase hyphenated id or a library-qualified @<library>/<pack> id (library name limen is reserved).",
+			"type": "string",
+			"pattern": "^(?:@[a-z][a-z0-9]*(?:-[a-z0-9]+)*/)?[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+			"not": {
+				"type": "string",
+				"pattern": "^@limen/"
+			}
+		},
+		"sourceKey": {
+			"description": "Key in target.sources: a flat pack id or a @<library> name (library name limen is reserved).",
+			"type": "string",
+			"pattern": "^@?[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+			"not": {
+				"const": "@limen"
+			}
+		},
+		"packRef": {
+			"description": "Pinned pack reference in <id>@<version> or @<library>/<pack>@<version> form.",
+			"type": "string",
+			"pattern": "^(?:@[a-z][a-z0-9]*(?:-[a-z0-9]+)*/)?[a-z][a-z0-9]*(?:-[a-z0-9]+)*@[0-9]+\\.[0-9]+\\.[0-9]+$",
+			"not": {
+				"type": "string",
+				"pattern": "^@limen/"
+			}
+		},
+		"relativePath": {
+			"description": "A /-separated path relative to its root, with no drive prefix, backslashes, empty segments, or . / .. segments.",
+			"type": "string",
+			"pattern": "^(?:[^./\\\\][^/\\\\]*|\\.[^./\\\\][^/\\\\]*|\\.\\.[^/\\\\]+)(?:/(?:[^./\\\\][^/\\\\]*|\\.[^./\\\\][^/\\\\]*|\\.\\.[^/\\\\]+))*$",
+			"not": {
+				"type": "string",
+				"pattern": "^[A-Za-z]:"
+			}
+		},
+		"relativeFile": {
+			"description": "A relative path naming one file, with no wildcard characters (*, ?, [, ], {, }).",
+			"type": "string",
+			"$ref": "#/$defs/relativePath",
+			"not": {
+				"type": "string",
+				"pattern": "[*?\\[\\]{}]"
+			}
+		},
+		"jsonFile": {
+			"description": "A relative path naming one .json file.",
+			"type": "string",
+			"$ref": "#/$defs/relativeFile",
+			"pattern": "\\.json$"
+		},
+		"directory": {
+			"description": "A relative directory inside a target, or '.' for the target root.",
+			"type": "string",
+			"anyOf": [
+				{
+					"const": "."
+				},
+				{
+					"$ref": "#/$defs/relativePath"
+				}
+			]
+		},
+		"siblingPath": {
+			"description": "A non-empty /-separated relative path that may step up with .., never absolute and never using backslashes.",
+			"type": "string",
+			"minLength": 1,
+			"not": {
+				"type": "string",
+				"pattern": "^/|^[A-Za-z]:|\\\\"
+			}
+		},
+		"glob": {
+			"description": "A relative path pattern using *, ? and whole-segment **, with no [ ] or { }.",
+			"type": "string",
+			"$ref": "#/$defs/relativePath",
+			"not": {
+				"type": "string",
+				"pattern": "[\\[\\]{}]|[^/]\\*\\*|\\*\\*[^/]"
+			}
+		},
+		"targetGlobs": {
+			"description": "Globs per target, keyed by target id; each target lists at least one glob.",
+			"type": "object",
+			"propertyNames": {
+				"$ref": "#/$defs/id"
+			},
+			"additionalProperties": {
+				"type": "array",
+				"minItems": 1,
+				"items": {
+					"$ref": "#/$defs/glob"
+				}
+			}
+		}
+	}
+}

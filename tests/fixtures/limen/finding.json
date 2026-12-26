@@ -1,0 +1,92 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "schema:/finding.json",
+	"x-limen-version": "0.2.0",
+	"x-limen-layer": "socket",
+	"title": "Check findings",
+	"description": "Structured findings reported by a check: the format version, the check's qualified identifier, and an ordered list of findings with path, optional 1-based line number, rule identifier, message, severity, and whether the finding is on an added line.",
+	"type": "object",
+	"required": [
+		"version",
+		"check",
+		"findings"
+	],
+	"additionalProperties": false,
+	"properties": {
+		"version": {
+			"description": "Findings document format version, currently 1.",
+			"type": "integer",
+			"const": 1
+		},
+		"check": {
+			"$ref": "#/$defs/qualifiedCheckId",
+			"description": "Qualified identifier of the check that produced these findings, as <pack>/<check> or <namespace>/<pack>/<check>."
+		},
+		"findings": {
+			"description": "Ordered list of findings reported by the check, empty when none were found.",
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/finding"
+			}
+		}
+	},
+	"$defs": {
+		"qualifiedCheckId": {
+			"description": "Qualified check identifier: two or more slash-separated lowercase hyphenated identifiers (<pack>/<check>, <namespace>/<pack>/<check>, or @<library>/<pack>/<check>).",
+			"type": "string",
+			"pattern": "^(?:@[a-z][a-z0-9]*(?:-[a-z0-9]+)*/)?[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:/[a-z][a-z0-9]*(?:-[a-z0-9]+)*)+$",
+			"not": {
+				"type": "string",
+				"pattern": "^@limen/"
+			}
+		},
+		"severity": {
+			"description": "Severity level of a finding.",
+			"type": "string",
+			"enum": [
+				"error",
+				"warning",
+				"info"
+			]
+		},
+		"finding": {
+			"description": "One finding reported by a check.",
+			"type": "object",
+			"required": [
+				"path",
+				"rule",
+				"message",
+				"severity",
+				"added"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"path": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Target path or identifier the finding refers to, such as a relative file path or commit identifier."
+				},
+				"line": {
+					"description": "1-based line number in the file, omitted when the finding is not tied to a single line.",
+					"type": "integer",
+					"minimum": 1
+				},
+				"rule": {
+					"$ref": "schema:/common.json#/$defs/id",
+					"description": "Identifier of the rule that produced this finding."
+				},
+				"message": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Human-readable explanation of the finding."
+				},
+				"severity": {
+					"$ref": "#/$defs/severity",
+					"description": "Severity of the finding: error, warning, or info."
+				},
+				"added": {
+					"description": "True when the finding is on a line added by this change, false when it was already present.",
+					"type": "boolean"
+				}
+			}
+		}
+	}
+}

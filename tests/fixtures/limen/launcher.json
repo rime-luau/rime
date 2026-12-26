@@ -1,0 +1,153 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "schema:/launcher.json",
+	"x-limen-version": "0.4.0",
+	"x-limen-layer": "socket",
+	"title": "Launcher",
+	"description": "How to start an agent client in a workspace: command template, hardening and unhardened argument lists, allowed-command formatting, spend, reader and post-session report capabilities, upward instruction files, and configuration directory.",
+	"type": "object",
+	"required": [
+		"id",
+		"command",
+		"spend"
+	],
+	"additionalProperties": false,
+	"properties": {
+		"id": {
+			"$ref": "schema:/common.json#/$defs/id",
+			"description": "Unique launcher identifier."
+		},
+		"description": {
+			"$ref": "schema:/common.json#/$defs/nonEmptyString",
+			"description": "Human-readable explanation of how this launcher starts and confines the client."
+		},
+		"protocol": {
+			"type": "string",
+			"description": "How limen speaks to the client: stream (the default) reads output lines, while acp drives the client over JSON-RPC 2.0 on stdio.",
+			"enum": [
+				"stream",
+				"acp"
+			]
+		},
+		"command": {
+			"type": "array",
+			"description": "Program and argument templates that invoke the client.",
+			"minItems": 1,
+			"items": {
+				"$ref": "#/$defs/arg"
+			}
+		},
+		"hardening": {
+			"type": "array",
+			"description": "Optional arguments appended to confine the client.",
+			"items": {
+				"$ref": "#/$defs/arg"
+			}
+		},
+		"unhardened": {
+			"type": "array",
+			"description": "Optional arguments appended instead of hardening when hardening is disabled.",
+			"items": {
+				"$ref": "#/$defs/arg"
+			}
+		},
+		"stdin": {
+			"$ref": "schema:/common.json#/$defs/nonEmptyString",
+			"description": "Template written to the client's standard input."
+		},
+		"allow": {
+			"type": "array",
+			"description": "Templates formatting each allowed command for {allow}; every entry must contain {command}.",
+			"minItems": 1,
+			"items": {
+				"type": "string",
+				"pattern": "\\{command\\}"
+			}
+		},
+		"matches": {
+			"type": "string",
+			"description": "How the client matches allowed commands.",
+			"enum": [
+				"glob",
+				"regex"
+			]
+		},
+		"slashes": {
+			"type": "string",
+			"description": "Path separator matching mode when a client rewrites separators for its platform.",
+			"enum": [
+				"either"
+			]
+		},
+		"spend": {
+			"type": "boolean",
+			"description": "Whether the client reports its spend in US dollars."
+		},
+		"reader": {
+			"type": "array",
+			"description": "Program and argument list that reads the client's output line by line; {pack} is the client pack's directory.",
+			"minItems": 1,
+			"items": {
+				"$ref": "schema:/common.json#/$defs/nonEmptyString"
+			}
+		},
+		"report": {
+			"type": "array",
+			"description": "Program and argument list run once after a session ends, given reader events as JSON lines on stdin; {pack} is the client pack's directory and {home} is the user's home directory.",
+			"minItems": 1,
+			"items": {
+				"$ref": "schema:/common.json#/$defs/nonEmptyString"
+			}
+		},
+		"upward": {
+			"type": "array",
+			"description": "Instruction files or directories the client reads from parent directories.",
+			"items": {
+				"$ref": "#/$defs/upwardEntry"
+			}
+		},
+		"config": {
+			"$ref": "schema:/common.json#/$defs/nonEmptyString",
+			"description": "Client configuration folder path; may start with ~ for the home directory."
+		},
+		"doneGrace": {
+			"type": "number",
+			"exclusiveMinimum": 0,
+			"description": "Seconds to wait after the agent runs `limen work done` for this launcher's client to exit before stopping it and judging what it left; overrides the runner's default grace."
+		}
+	},
+	"$defs": {
+		"arg": {
+			"description": "One argument word, or a non-empty group of words omitted together when a placeholder has no value.",
+			"oneOf": [
+				{
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				{
+					"type": "array",
+					"minItems": 1,
+					"items": {
+						"$ref": "schema:/common.json#/$defs/nonEmptyString"
+					}
+				}
+			]
+		},
+		"upwardEntry": {
+			"type": "object",
+			"description": "One instruction file or folder read from ancestor directories.",
+			"required": [
+				"name",
+				"what"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"name": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				},
+				"what": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString"
+				}
+			}
+		}
+	}
+}

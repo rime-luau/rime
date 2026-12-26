@@ -1,0 +1,65 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "schema:/policy.json",
+	"x-limen-version": "0.1.0",
+	"x-limen-layer": "socket",
+	"title": "Policy",
+	"description": "One layer's policy file: its identifier, version, source rationale, rule definitions or patches, and lower-layer rule identifiers removed by this layer.",
+	"type": "object",
+	"required": [
+		"id",
+		"version",
+		"source",
+		"rules"
+	],
+	"additionalProperties": false,
+	"properties": {
+		"id": {
+			"$ref": "schema:/common.json#/$defs/id",
+			"description": "Unique identifier for this policy kind."
+		},
+		"version": {
+			"$ref": "schema:/common.json#/$defs/version",
+			"description": "Policy version in major.minor.patch form."
+		},
+		"source": {
+			"$ref": "schema:/common.json#/$defs/nonEmptyString",
+			"description": "Where these rules come from, shown to a reader of findings."
+		},
+		"rules": {
+			"type": "array",
+			"description": "Ordered policy rules added, replaced, or patched by this layer; may be empty when this layer only removes lower-layer rules.",
+			"items": {
+				"$ref": "#/$defs/rule"
+			}
+		},
+		"remove": {
+			"$ref": "schema:/common.json#/$defs/idList",
+			"description": "Identifiers of lower-layer rules removed by this layer."
+		}
+	},
+	"$defs": {
+		"rule": {
+			"type": "object",
+			"description": "One rule entry: id is required, check names the evaluator when adding or replacing a rule, off suspends a rule, and additional properties belong to the policy kind's evaluator.",
+			"required": [
+				"id"
+			],
+			"additionalProperties": true,
+			"properties": {
+				"id": {
+					"$ref": "schema:/common.json#/$defs/id",
+					"description": "Unique identifier for this rule."
+				},
+				"check": {
+					"$ref": "schema:/common.json#/$defs/id",
+					"description": "Evaluator check name; omitted when patching a lower layer's rule of the same id."
+				},
+				"off": {
+					"type": "boolean",
+					"description": "When true, suspends the rule without removing it."
+				}
+			}
+		}
+	}
+}

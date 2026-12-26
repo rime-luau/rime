@@ -1,0 +1,139 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "schema:/kind.json",
+	"x-limen-version": "0.4.0",
+	"x-limen-layer": "socket",
+	"title": "Document kind",
+	"description": "One document kind declared by a pack: its version, optional base kind it specializes, optional key field, reference declarations, status and import plug commands, JSON Schema for document front matter, ordered section headings, and optional template and guide file paths.",
+	"type": "object",
+	"required": [
+		"version",
+		"schema",
+		"sections"
+	],
+	"additionalProperties": false,
+	"properties": {
+		"version": {
+			"$ref": "schema:/common.json#/$defs/version",
+			"description": "Kind version in major.minor.patch form."
+		},
+		"extends": {
+			"$ref": "#/$defs/kindRef",
+			"description": "Optional base kind specialized by this kind, as <pack>/<kind>@<version>."
+		},
+		"description": {
+			"$ref": "schema:/common.json#/$defs/nonEmptyString",
+			"description": "Optional human-readable summary of this document kind."
+		},
+		"key": {
+			"$ref": "schema:/common.json#/$defs/nonEmptyString",
+			"description": "Optional front matter field name that uniquely identifies a document within this kind and its descendants."
+		},
+		"references": {
+			"type": "object",
+			"description": "Optional map from front matter field names to the qualified target kind each points at and whether it holds one key or a list.",
+			"propertyNames": {
+				"$ref": "schema:/common.json#/$defs/nonEmptyString"
+			},
+			"additionalProperties": {
+				"$ref": "#/$defs/reference"
+			}
+		},
+		"status": {
+			"type": "array",
+			"description": "Optional command (program and arguments) that derives a document's status; {pack} expands to the declaring pack's folder, {document} to the document's path, and {index} to the JSON index file.",
+			"minItems": 1,
+			"items": {
+				"$ref": "schema:/common.json#/$defs/nonEmptyString"
+			}
+		},
+		"import": {
+			"type": "array",
+			"description": "Optional command (program and arguments) that converts an existing Markdown file into this kind's form; {pack} expands to the declaring pack's folder, {source} to the source file path, and {output} to where the converted document should be written.",
+			"minItems": 1,
+			"items": {
+				"$ref": "schema:/common.json#/$defs/nonEmptyString"
+			}
+		},
+		"schema": {
+			"type": "object",
+			"description": "JSON Schema Draft 2020-12 object validating a document's front matter."
+		},
+		"sections": {
+			"type": "array",
+			"description": "Ordered level-2 Markdown section headings for documents of this kind, each required or optional.",
+			"items": {
+				"$ref": "#/$defs/section"
+			}
+		},
+		"template": {
+			"$ref": "schema:/common.json#/$defs/relativeFile",
+			"description": "Optional pack-relative path to a starter template file for this kind."
+		},
+		"guide": {
+			"$ref": "schema:/common.json#/$defs/relativeFile",
+			"description": "Optional pack-relative path to an authoring guide file for this kind."
+		}
+	},
+	"$defs": {
+		"kindRef": {
+			"description": "Qualified pinned kind reference in <pack>/<kind>@<version> or @<library>/<pack>/<kind>@<version> form.",
+			"type": "string",
+			"pattern": "^(?:@[a-z][a-z0-9]*(?:-[a-z0-9]+)*/)?[a-z][a-z0-9]*(?:-[a-z0-9]+)*/[a-z][a-z0-9]*(?:-[a-z0-9]+)*@[0-9]+\\.[0-9]+\\.[0-9]+$",
+			"not": {
+				"type": "string",
+				"pattern": "^@limen/"
+			}
+		},
+		"qualifiedKind": {
+			"description": "Qualified kind identifier in <pack>/<kind> or @<library>/<pack>/<kind> form.",
+			"type": "string",
+			"pattern": "^(?:@[a-z][a-z0-9]*(?:-[a-z0-9]+)*/)?[a-z][a-z0-9]*(?:-[a-z0-9]+)*/[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+			"not": {
+				"type": "string",
+				"pattern": "^@limen/"
+			}
+		},
+		"reference": {
+			"type": "object",
+			"description": "Target kind and cardinality for a front matter reference field.",
+			"required": [
+				"kind"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"kind": {
+					"$ref": "#/$defs/qualifiedKind",
+					"description": "Qualified <pack>/<kind> identifier of the referenced kind; descendants specializing it are accepted."
+				},
+				"many": {
+					"type": "boolean",
+					"description": "True when the front matter field holds a list of keys, false (default) when it holds a single key."
+				}
+			}
+		},
+		"section": {
+			"type": "object",
+			"description": "One ordered section heading in a document kind.",
+			"required": [
+				"heading",
+				"required"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"heading": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Exact level-2 Markdown heading text."
+				},
+				"required": {
+					"type": "boolean",
+					"description": "Whether every document of this kind must include this section."
+				},
+				"description": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Optional guidance describing what belongs in this section."
+				}
+			}
+		}
+	}
+}

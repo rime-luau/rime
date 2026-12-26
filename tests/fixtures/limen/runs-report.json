@@ -1,0 +1,195 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "schema:/runs-report.json",
+	"x-limen-version": "0.1.0",
+	"x-limen-layer": "socket",
+	"title": "Runs report",
+	"description": "Per role, launcher, and model metrics aggregated from record.json files under the runs directories, with counts of missing fields and optional filters applied.",
+	"type": "object",
+	"required": [
+		"version",
+		"records",
+		"unreadable",
+		"rows",
+		"missingFields"
+	],
+	"additionalProperties": false,
+	"properties": {
+		"version": {
+			"description": "Runs report format version, currently 1.",
+			"type": "integer",
+			"const": 1
+		},
+		"filters": {
+			"type": "object",
+			"additionalProperties": false,
+			"description": "Optional filters applied when building this report.",
+			"properties": {
+				"target": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Target identifier filter passed via --target."
+				},
+				"since": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Start date filter passed via --since."
+				}
+			}
+		},
+		"records": {
+			"type": "integer",
+			"minimum": 0,
+			"description": "Number of readable record.json files included after filtering."
+		},
+		"unreadable": {
+			"type": "integer",
+			"minimum": 0,
+			"description": "Number of record.json files that could not be parsed as JSON objects."
+		},
+		"rows": {
+			"type": "array",
+			"description": "Aggregated rows, sorted by role, launcher, and model.",
+			"items": {
+				"$ref": "#/$defs/row"
+			}
+		},
+		"missingFields": {
+			"type": "array",
+			"description": "Fields absent from one or more matched records, sorted by field name.",
+			"items": {
+				"$ref": "#/$defs/missingField"
+			}
+		}
+	},
+	"$defs": {
+		"row": {
+			"description": "Aggregated metrics for one role, launcher, and model tuple.",
+			"type": "object",
+			"required": [
+				"role",
+				"launcher",
+				"model",
+				"runs",
+				"accepted",
+				"firstAttemptPasses",
+				"passedCount",
+				"gateFailures",
+				"costCount",
+				"turnsCount",
+				"implementMinutesCount"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"role": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Brief role identifier, or unknown when missing."
+				},
+				"launcher": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Client launcher identifier, or unknown when missing."
+				},
+				"model": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Requested model identifier, or default when the client's default was used."
+				},
+				"runs": {
+					"type": "integer",
+					"minimum": 1,
+					"description": "Number of runs in this group."
+				},
+				"accepted": {
+					"type": "integer",
+					"minimum": 0,
+					"description": "Number of runs accepted at review."
+				},
+				"firstAttemptPasses": {
+					"type": "integer",
+					"minimum": 0,
+					"description": "Number of runs whose implement node passed on its first attempt."
+				},
+				"passedCount": {
+					"type": "integer",
+					"minimum": 0,
+					"description": "Number of runs whose implement node passed."
+				},
+				"meanAttemptsToPass": {
+					"type": "number",
+					"minimum": 1,
+					"description": "Mean attempts to pass the implement node across passing runs, omitted when no run passed."
+				},
+				"gateFailures": {
+					"type": "object",
+					"description": "Count of failed gate checks by gate or check identifier.",
+					"propertyNames": {
+						"type": "string",
+						"minLength": 1
+					},
+					"additionalProperties": {
+						"type": "integer",
+						"minimum": 1
+					}
+				},
+				"totalCost": {
+					"type": "number",
+					"minimum": 0,
+					"description": "Sum of known costs in US dollars, omitted when no run reported cost."
+				},
+				"meanCost": {
+					"type": "number",
+					"minimum": 0,
+					"description": "Mean known cost in US dollars across costCount runs, omitted when no run reported cost."
+				},
+				"costCount": {
+					"type": "integer",
+					"minimum": 0,
+					"description": "Number of runs with known cost."
+				},
+				"meanTurns": {
+					"type": "number",
+					"minimum": 0,
+					"description": "Mean turns across turnsCount runs, omitted when no run reported turns."
+				},
+				"turnsCount": {
+					"type": "integer",
+					"minimum": 0,
+					"description": "Number of runs with known turns."
+				},
+				"meanImplementMinutes": {
+					"type": "number",
+					"minimum": 0,
+					"description": "Mean minutes spent in implement across implementMinutesCount runs, omitted when unavailable."
+				},
+				"implementMinutesCount": {
+					"type": "integer",
+					"minimum": 0,
+					"description": "Number of runs with recorded implement duration."
+				}
+			}
+		},
+		"missingField": {
+			"description": "Count of records and rows affected by one missing field.",
+			"type": "object",
+			"required": [
+				"field",
+				"records",
+				"rows"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"field": {
+					"$ref": "schema:/common.json#/$defs/nonEmptyString",
+					"description": "Dot-separated name of the missing record field."
+				},
+				"records": {
+					"type": "integer",
+					"minimum": 1,
+					"description": "Number of matched records missing this field."
+				},
+				"rows": {
+					"type": "integer",
+					"minimum": 1,
+					"description": "Number of distinct report rows affected by this missing field."
+				}
+			}
+		}
+	}
+}
