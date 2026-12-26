@@ -1,15 +1,14 @@
 # Rime API Reference
 
-Rime 0.1.0 is a zero-dependency Luau schema validation library modeled on Zod that provides compile-time Luau type inference via `rime.Infer`, maintains a frozen JSON Schema 2020-12 definition table on every schema, and provides `rime.fromJsonSchema` to compile decoded JSON Schema Draft 2020-12 documents into frozen validators.
+Rime is a zero-dependency Luau schema validation library modeled on Zod that provides compile-time Luau type inference via `rime.Infer`, maintains a frozen JSON Schema 2020-12 definition table on every schema, and provides `rime.fromJsonSchema` to compile decoded JSON Schema Draft 2020-12 documents into frozen validators.
 
-The core library uses only standard Luau primitives without host-specific imports or Roblox globals, so it runs identically on Roblox, Lune, and Lute. Core `rime/rime` and the companion packages `rime/rime_fs` (`0.1.0`) and `rime/rime_types` (`0.1.0`) all pass strict Luau type checking under Luau's v2 type solver with zero type errors and zero lint warnings. Static type analysis requires the v2 type solver, because Luau's legacy type solver produces extensive false-positive diagnostics on read-only table properties and cannot evaluate the compile-time type computations behind `rime.Infer`. Filesystem and canonical JSON operations for Lune and Lute are shipped separately in `rime/rime_fs` so Roblox consumers depending on core Rime never pull in incompatible runtime modules, while `rime/rime_types` provides pure Luau type generation from decoded JSON Schema 2020-12 documents with no runtime or core dependencies.
+The core library uses only standard Luau primitives without host-specific imports or Roblox globals, so it runs identically on Roblox, Lune, and Lute. Core `rime/rime` and the companion packages `rime/rime_fs` and `rime/rime_types` all pass strict Luau type checking under Luau's v2 type solver with zero type errors and zero lint warnings. Static type analysis requires the v2 type solver, because Luau's legacy type solver produces extensive false-positive diagnostics on read-only table properties and cannot evaluate the compile-time type computations behind `rime.Infer`. Filesystem and canonical JSON operations for Lune and Lute are shipped separately in `rime/rime_fs` so Roblox consumers depending on core Rime never pull in incompatible runtime modules, while `rime/rime_types` provides pure Luau type generation from decoded JSON Schema 2020-12 documents with no runtime or core dependencies.
 
 ## Package Metadata
 
 ### Core Library (`rime/rime`)
 
 - **Scope / Name:** `rime/rime`
-- **Version:** `0.1.0`
 - **License:** MIT
 - **Target:** Pure Luau (`luau`)
 - **Dependencies:** None
@@ -17,14 +16,12 @@ The core library uses only standard Luau primitives without host-specific import
 ### Companion Package (`rime/rime_fs`)
 
 - **Scope / Name:** `rime/rime_fs` (`rime_fs` under the `rime` pesde scope)
-- **Version:** `0.1.0`
 - **Runtimes:** Lune and Lute only
-- **Dependencies:** `rime/rime` (`^0.1.0`)
+- **Dependencies:** `rime/rime`, by its release tag
 
 ### Companion Package (`rime/rime_types`)
 
 - **Scope / Name:** `rime/rime_types` (`rime_types` under the `rime` pesde scope)
-- **Version:** `0.1.0`
 - **License:** MIT
 - **Target:** Pure Luau (`luau`)
 - **Dependencies:** None
@@ -675,12 +672,12 @@ The `rime` module exports twenty-two types directly:
 
 ## Companion Package: `rime/rime_fs`
 
-`rime/rime_fs` (`0.1.0`) is a standalone companion Luau package under the `rime` pesde scope for loading, canonically encoding, writing, and verifying JSON Schema 2020-12 files on Lune and Lute. Shipping these operations in a companion package keeps core `rime/rime` completely free of runtime calls so Roblox consumers never pull in incompatible filesystem modules.
+`rime/rime_fs` is a standalone companion Luau package under the `rime` pesde scope for loading, canonically encoding, writing, and verifying JSON Schema 2020-12 files on Lune and Lute. Shipping these operations in a companion package keeps core `rime/rime` completely free of runtime calls so Roblox consumers never pull in incompatible filesystem modules.
 
 ### Runtime Support, Resolution, and Immutability
 
 - **Supported runtimes:** Supports only Lune and Lute. Runtime detection and all host filesystem and JSON bindings are isolated behind an internal adapter using protected dynamic loading. Running filesystem or JSON decoding operations on another runtime raises an error.
-- **Core Rime resolution:** The companion package declares a standard pesde dependency on core Rime (`^0.1.0`). At runtime, it tries the package-local installed dependency first before falling back to the repository core library, allowing use both when installed through pesde and directly inside a freshly cloned monorepo checkout prior to publishing. For static type exports, the `rime_fs` type module resolves core Rime's type definitions through a repository-relative reference, which assumes a monorepo directory layout until standalone package resolution is finalized.
+- **Core Rime resolution:** The companion package depends on core Rime by its release tag. At runtime, it tries the package-local installed dependency first before falling back to the repository core library, allowing use both when installed through pesde and directly inside a freshly cloned monorepo checkout prior to publishing. For static type exports, the `rime_fs` type module resolves core Rime's type definitions through a repository-relative reference, which assumes a monorepo directory layout until standalone package resolution is finalized.
 - **Immutability:** The exported `rime_fs` package table is frozen (`table.freeze`) and cannot be modified at runtime.
 - **Cross-runtime JSON `null` normalization:** Decoded JSON `null` values normalize to Luau `nil` across both runtimes, removing Lute `null` sentinels and non-primitive marker keys so decoded structures match Lune plain tables identically.
 
@@ -800,7 +797,7 @@ All errors caused by missing or unreadable files, write failures, invalid JSON s
 
 ## Companion Package: `rime/rime_types`
 
-`rime/rime_types` (`0.1.0`) is a standalone pure Luau companion package under the `rime` pesde scope that generates a deterministic `--!strict` Luau type module and a structured widening report from an already-decoded JSON Schema Draft 2020-12 table or boolean. It has no runtime dependencies and no dependency on core `rime/rime`, runs on Roblox, Lune, and Lute, and performs all work in memory without disk I/O or a command-line interface.
+`rime/rime_types` is a standalone pure Luau companion package under the `rime` pesde scope that generates a deterministic `--!strict` Luau type module and a structured widening report from an already-decoded JSON Schema Draft 2020-12 table or boolean. It has no runtime dependencies and no dependency on core `rime/rime`, runs on Roblox, Lune, and Lute, and performs all work in memory without disk I/O or a command-line interface.
 
 The exported `rime_types` module table is frozen (`table.freeze`) and exposes only the `generate` function alongside its exported Luau types.
 
@@ -1011,7 +1008,7 @@ Every excluded test is tracked explicitly for one of three deliberate design lim
 - **Empty tables serialize as `{}` in `rime/rime_fs`:** Because empty Luau tables carry no array marker, any empty array inside a schema definition serializes as an empty JSON object (`{}`) in `rimeFs.encode` and `rimeFs.emit`; distinguishing empty arrays from empty objects would require an explicit convention.
 - **No automatic parent-directory creation in `rimeFs.emit`:** Calling `rimeFs.emit` on a path whose parent directories do not exist fails rather than creating intermediate directories automatically.
 - **Luau v2 type solver required for static analysis and `rime.Infer`:** `rime/rime`, `rime/rime_fs`, and `rime/rime_types` declare read-only table properties on schema interfaces, `FromJsonSchemaOptions`, `LoadOptions`, `SafeParseSuccess`, `SafeParseFailure`, `GenerateOptions`, `WidenedEntry`, and `GenerateResult`, and `rime.Infer` depends on Luau's v2 type computations. Static type checking and compile-time inference require Luau's v2 type solver, because earlier solver implementations report false-positive diagnostics on read-only properties and cannot evaluate `rime.Infer`. Under strict v2 type checking, callers cannot assign to or mutate those read-only fields.
-- **Deferred registry publishing and monorepo type resolution:** Publishing `rime/rime`, `rime/rime_fs`, and `rime/rime_types` to a pesde registry is deferred, so consumer installation from a registry has not yet been verified end-to-end. `rime/rime_types` is self-contained with no dependency on core `rime/rime`. Although `rime_fs` declares a `^0.1.0` registry dependency and checks its package-local dependency folder before falling back to the repository core library at runtime, its type module resolves core Rime's type definitions via a repository-relative reference that assumes a monorepo directory layout. Aligning cross-package require conventions and type resolution with standalone package installation remains deferred.
+- **Deferred registry publishing and monorepo type resolution:** Publishing `rime/rime`, `rime/rime_fs`, and `rime/rime_types` to a pesde registry is deferred, so consumer installation from a registry has not yet been verified end-to-end. `rime/rime_types` is self-contained with no dependency on core `rime/rime`. Although `rime_fs` depends on core Rime by release tag and checks its package-local dependency folder before falling back to the repository core library at runtime, its type module resolves core Rime's type definitions via a repository-relative reference that assumes a monorepo directory layout, so an installed `rime_fs` does not load yet. Aligning cross-package require conventions and type resolution with standalone package installation remains deferred.
 - **`null`-to-`nil` static ambiguity in `rime/rime_types`:** Mapping JSON `null` to Luau `nil` makes an omitted optional property statically indistinguishable from an explicitly `null` value (for example, in partial patch payloads where omitting a field preserves existing state while `null` clears it). Separating those states statically would require a custom sentinel convention.
 - **Lossy static approximations in `rime/rime_types`:** `integer` and `number` both collapse to `number`, numeric `const` and `enum` literals widen to `number`, `prefixItems` collapses tuples into homogeneous union arrays, `oneOf` collapses into an ordinary union without exclusivity, and direct unguarded alias cycles break to `unknown` without adding an entry to `widened`.
 - **Local-only references in `rime/rime_types`:** External schema URIs, relative document references, `$id` base resolution, and plain `$anchor` references widen to `unknown` (recorded in `widened`) rather than resolving across documents or anchors.

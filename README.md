@@ -10,7 +10,7 @@ Rime is installed with [pesde](https://pesde.dev) from this repository. Add it t
 
 ```toml
 [dependencies]
-rime = { repo = "rime-luau/rime", rev = "v0.1.0" }
+rime = { repo = "rime-luau/rime", rev = "v0.2.0" }
 ```
 
 Then run `pesde install`.
