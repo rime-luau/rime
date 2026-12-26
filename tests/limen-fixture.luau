@@ -29,7 +29,9 @@ for index, document in documents do
 			table.insert(others, otherDocument)
 		end
 	end
-	local ok, err = pcall(rime.fromJsonSchema, document, { documents = others })
+	local ok, err = pcall(function()
+		return rime.fromJsonSchema(document, { documents = others })
+	end)
 	if ok then
 		loaded += 1
 	else

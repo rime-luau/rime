@@ -165,6 +165,41 @@ local eventKeyVal: EventValue = { kind = "key", code = "Enter" }
 local _idCheck: string | number = idStrVal
 local _eventCheck: { kind: "click", x: number } | { kind: "key", code: string } = eventClickVal
 
+-- Record: table whose keys match the key schema and whose values match the value schema.
+local recordSchema = rime.record(rime.string(), rime.integer())
+
+type RecordValue = rime.Infer<typeof(recordSchema)>
+
+local recordVal: RecordValue = { a = 1, b = 2 }
+
+local _recordCheck: { [string]: number } = recordVal
+
+-- DiscriminatedUnion: checked only against the option its discriminator names.
+local discSchema = rime.discriminatedUnion("kind", {
+	rime.object({ kind = rime.literal("click" :: "click"), x = rime.number() }),
+	rime.object({ kind = rime.literal("key" :: "key"), code = rime.string() }),
+})
+
+type DiscValue = rime.Infer<typeof(discSchema)>
+
+local discClickVal: DiscValue = { kind = "click", x = 10 }
+local discKeyVal: DiscValue = { kind = "key", code = "Enter" }
+
+local _discCheck: { kind: "click", x: number } | { kind: "key", code: string } = discClickVal
+
+-- Tuple: fixed positions, plus an optional rest schema for trailing elements.
+local tupleSchema = rime.tuple({ rime.string(), rime.integer() })
+local tupleWithRestSchema = rime.tuple({ rime.string(), rime.integer() }, rime.boolean())
+
+type TupleValue = rime.Infer<typeof(tupleSchema)>
+type TupleWithRestValue = rime.Infer<typeof(tupleWithRestSchema)>
+
+local tupleVal: TupleValue = { "a", 1 }
+local tupleWithRestVal: TupleWithRestValue = { "a", 1, true }
+
+local _tupleCheck: { string | number } = tupleVal
+local _tupleWithRestCheck: { string | number | boolean } = tupleWithRestVal
+
 -- Wrappers: optional, nullable (maps to T? because Luau has no separate null), and default.
 -- Calling :default(...) after :optional()/:nullable() on WrappedSchema<T> retains T? to
 -- avoid non-regular recursive generic expansion between Schema<T> and WrappedSchema<T?>.
@@ -193,6 +228,15 @@ local _nullCheckWrap: number? = nullPresent
 local _defCheck: boolean = defVal
 local _defOptCheck: string? = defOptVal
 local _optDefCheck: string? = optDefVal
+
+-- Annotate: x- vendor keys carry no static information and do not change the inferred type.
+local annotatedSchema = rime.string():annotate("x-note", "hi")
+
+type AnnotatedValue = rime.Infer<typeof(annotatedSchema)>
+
+local annotatedVal: AnnotatedValue = "hello"
+
+local _annotatedCheck: string = annotatedVal
 
 return {
 	_strCheck,
@@ -226,6 +270,11 @@ return {
 	idNumVal,
 	_eventCheck,
 	eventKeyVal,
+	_recordCheck,
+	_discCheck,
+	discKeyVal,
+	_tupleCheck,
+	_tupleWithRestCheck,
 	_optCheck,
 	optAbsent,
 	_nullCheckWrap,
@@ -233,4 +282,5 @@ return {
 	_defCheck,
 	_defOptCheck,
 	_optDefCheck,
+	_annotatedCheck,
 }

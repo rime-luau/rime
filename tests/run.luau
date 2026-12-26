@@ -4,6 +4,7 @@ local harness = require("./harness")
 harness.setBatchMode(true)
 
 local checksSuite = require("./checks")
+local compositionSuite = require("./composition")
 local conformanceSuite = require("./conformance")
 local fromJsonSchemaSuite = require("./from-json-schema")
 local parsingSuite = require("./parsing")
@@ -18,6 +19,7 @@ local suites: { harness.TestSuite } = {
 	parsingSuite,
 	regexSuite,
 	structureSuite,
+	compositionSuite,
 	fromJsonSchemaSuite,
 	conformanceSuite,
 	typeInferenceSuite,

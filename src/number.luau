@@ -229,6 +229,9 @@ local function buildNumberSchema(config: NumberConfig): NumberSchema
 		default = function(self: NumberSchema, defaultValue: number): Schema<number>
 			return schemaBase.default(self, defaultValue)
 		end,
+		annotate = function(self: NumberSchema, key: string, value: unknown): Schema<number>
+			return schemaBase.annotate(self, key, value)
+		end,
 		min = function(_self: NumberSchema, minimum: number): NumberSchema
 			local bound = assertFiniteNumber(minimum, "min")
 			local nextMin = if config.minimum ~= nil then math.max(config.minimum, bound) else bound

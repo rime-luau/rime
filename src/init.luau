@@ -3,6 +3,7 @@
 local createAny = require("@self/any")
 local createArray = require("@self/array")
 local createBoolean = require("@self/boolean")
+local createDiscriminatedUnion = require("@self/discriminated_union")
 local createEnum = require("@self/enum")
 local loadFromJsonSchema = require("@self/from_json_schema")
 local infer = require("@self/infer")
@@ -11,7 +12,9 @@ local createNever = require("@self/never")
 local createNull = require("@self/null")
 local numberSchemas = require("@self/number")
 local createObject = require("@self/object")
+local createRecord = require("@self/record")
 local createString = require("@self/string")
+local createTuple = require("@self/tuple")
 local types = require("@self/types")
 local createUnion = require("@self/union")
 local createUnknown = require("@self/unknown")
@@ -170,6 +173,45 @@ local function unionSchema<Options>(options: Options): Schema<infer.InferUnion<O
 end
 
 --[=[
+	Creates a record schema, Zod's `z.record`, with JSON Schema `{ type = "object", propertyNames = ..., additionalProperties = ... }`.
+	Takes a string schema `key` and a schema `value`.
+	Returns a Schema matching tables whose keys satisfy `key` and whose values satisfy `value`.
+	Refuses a non-string `key` schema at build time, and reports per-key and per-value issues when parsed.
+]=]
+local function recordSchema<Key, Value>(
+	key: Key,
+	value: Value
+): Schema<{ [string]: infer.Infer<Value> }>
+	return createRecord(key, value)
+end
+
+--[=[
+	Creates a discriminated union schema, Zod's `z.discriminatedUnion`, with JSON Schema `{ oneOf = { ... } }`.
+	Takes the discriminator property name `key` and a non-empty contiguous list of object schemas, each carrying a literal at `key`.
+	Returns a Schema<T> that checks a value only against the option its discriminator names.
+	Refuses an option that is not an object schema, lacks a literal at `key`, or duplicates another option's discriminator value, at build time, and reports one issue naming the allowed values when the discriminator is missing or unknown.
+]=]
+local function discriminatedUnionSchema<Options>(
+	key: string,
+	options: Options
+): Schema<infer.InferUnion<Options>>
+	return createDiscriminatedUnion(key, options)
+end
+
+--[=[
+	Creates a tuple schema, Zod's `z.tuple`, with JSON Schema `{ type = "array", prefixItems = ..., items = ... }`.
+	Takes a contiguous list of item schemas and an optional `rest` schema for trailing elements.
+	Returns a Schema matching arrays whose positions satisfy `items` in order, with `rest` (or nothing) for elements past that length.
+	Refuses a non-schema item or rest at build time, and reports extra elements as issues when `rest` is omitted.
+]=]
+local function tupleSchema<Items, Rest>(
+	items: Items,
+	rest: Rest?
+): Schema<{ infer.InferTuple<Items, Rest> }>
+	return createTuple(items, rest)
+end
+
+--[=[
 	Loads a decoded JSON Schema 2020-12 document (table or boolean) into a rime Schema<any>.
 	Takes `document` and optional `options` (`{ documents = ... }` as an array of external schemas with `$id` or a map from retrieval URI to schema for cross-document `$ref` resolution).
 	Returns a frozen Schema<any> that checks values according to the document's JSON Schema 2020-12 rules and clones table values on parse.
@@ -196,6 +238,9 @@ local rime = {
 	object = objectSchema,
 	array = arraySchema,
 	union = unionSchema,
+	record = recordSchema,
+	discriminatedUnion = discriminatedUnionSchema,
+	tuple = tupleSchema,
 	fromJsonSchema = fromJsonSchema,
 }
 

@@ -154,7 +154,7 @@ local function compileSchema(
 	end
 
 	for _, key in ipairs(context.sortedKeys(doc)) do
-		if not KNOWN_KEYWORDS[key] then
+		if not KNOWN_KEYWORDS[key] and string.sub(key, 1, 2) ~= "x-" then
 			context.schemaError(kwLocation(key), 'unknown keyword "' .. key .. '"')
 		end
 	end

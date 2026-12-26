@@ -239,6 +239,13 @@ local function buildObjectSchema(config: ObjectConfig): ObjectSchema
 		): Schema<{ [string]: any }>
 			return schemaBase.default(self, defaultValue)
 		end,
+		annotate = function(
+			self: ObjectSchema,
+			key: string,
+			value: unknown
+		): Schema<{ [string]: any }>
+			return schemaBase.annotate(self, key, value)
+		end,
 		strict = function(_self: any): ObjectSchema
 			return buildObjectSchema({
 				shape = config.shape,

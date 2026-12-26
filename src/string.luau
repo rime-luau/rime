@@ -157,6 +157,9 @@ local function buildStringSchema(config: StringConfig): StringSchema
 		default = function(self: StringSchema, defaultValue: string): Schema<string>
 			return schemaBase.default(self, defaultValue)
 		end,
+		annotate = function(self: StringSchema, key: string, value: unknown): Schema<string>
+			return schemaBase.annotate(self, key, value)
+		end,
 		min = function(_self: StringSchema, length: number): StringSchema
 			local bound = assertNonNegativeInteger(length, "min")
 			local nextMin = if config.minLength ~= nil

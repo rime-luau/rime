@@ -656,6 +656,33 @@ local suite: harness.TestSuite = {
 			end,
 		},
 		{
+			name = "vendor x- keywords load as passive annotations while other unknown keywords are still refused",
+			run = function()
+				local schema = rime.fromJsonSchema({
+					["x-limen-layer"] = "core",
+					["x-limen-version"] = 1,
+					type = "object",
+					properties = {
+						name = { type = "string", ["x-display-name"] = "Name" },
+					},
+				})
+
+				assertEqual(schema.definition["x-limen-layer"], "core", "root x- keyword kept")
+				assertEqual(schema.definition["x-limen-version"], 1, "root x- keyword kept")
+				assertEqual(
+					schema.definition.properties.name["x-display-name"],
+					"Name",
+					"nested x- keyword kept"
+				)
+				assertEqual(#schema:check({ name = "ada" }), 0, "x- keywords have no effect on checking")
+				assertEqual(#schema:check({ name = 1 }), 1, "underlying rules still enforced")
+
+				assertThrows(function()
+					rime.fromJsonSchema({ ["not-x-prefixed"] = true })
+				end, 'unknown keyword "not-x-prefixed"')
+			end,
+		},
+		{
 			name = "local, cross-document, and recursive references resolve without load-time recursion",
 			run = function()
 				-- Local $ref to $defs, sibling property, escaped & percent-encoded pointers, array index, and sibling keywords
@@ -1182,6 +1209,51 @@ local suite: harness.TestSuite = {
 						rime.object({ name = rime.string() }),
 					}),
 					mixedSamples
+				)
+
+				assertSameAcceptance(rime.string():annotate("x-note", "hi"), mixedSamples)
+
+				local recordSamples: { { label: string, value: unknown } } = {
+					{ label = "empty", value = {} },
+					{ label = "valid", value = { ab = 1, cd = 2 } },
+					{ label = "bad key", value = { AB = 1 } },
+					{ label = "bad value", value = { ab = "x" } },
+					{ label = "array", value = { 1, 2 } },
+					{ label = "primitive", value = "ab" },
+				}
+				assertSameAcceptance(
+					rime.record(rime.string():regex("^[a-z]+$"), rime.integer()),
+					recordSamples
+				)
+
+				local discSamples: { { label: string, value: unknown } } = {
+					{ label = "click", value = { kind = "click", x = 1 } },
+					{ label = "key", value = { kind = "key", code = "Enter" } },
+					{ label = "wrong click shape", value = { kind = "click", x = "bad" } },
+					{ label = "unknown kind", value = { kind = "hover" } },
+					{ label = "missing kind", value = { x = 1 } },
+					{ label = "primitive", value = "click" },
+				}
+				assertSameAcceptance(
+					rime.discriminatedUnion("kind", {
+						rime.object({ kind = rime.literal("click" :: "click"), x = rime.number() }),
+						rime.object({ kind = rime.literal("key" :: "key"), code = rime.string() }),
+					}),
+					discSamples
+				)
+
+				local tupleSamples: { { label: string, value: unknown } } = {
+					{ label = "exact", value = { "a", 1 } },
+					{ label = "short", value = { "a" } },
+					{ label = "empty", value = {} },
+					{ label = "extra no rest", value = { "a", 1, true } },
+					{ label = "bad first", value = { 1, 1 } },
+					{ label = "object", value = { a = 1 } },
+				}
+				assertSameAcceptance(rime.tuple({ rime.string(), rime.number() }), tupleSamples)
+				assertSameAcceptance(
+					rime.tuple({ rime.string(), rime.number() }, rime.boolean()),
+					tupleSamples
 				)
 			end,
 		},

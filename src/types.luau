@@ -79,6 +79,7 @@ export type WrappedSchema<T> = {
 	read optional: (self: any) -> WrappedSchema<T>,
 	read nullable: (self: any) -> WrappedSchema<T>,
 	read default: (self: any, value: T) -> WrappedSchema<T>,
+	read annotate: (self: any, key: string, value: unknown) -> WrappedSchema<T>,
 }
 
 export type Schema<T> = {
@@ -89,6 +90,7 @@ export type Schema<T> = {
 	read optional: (self: any) -> WrappedSchema<T?>,
 	read nullable: (self: any) -> WrappedSchema<T?>,
 	read default: (self: any, value: T) -> Schema<T>,
+	read annotate: (self: any, key: string, value: unknown) -> Schema<T>,
 }
 
 export type StringSchema = {
@@ -99,6 +101,7 @@ export type StringSchema = {
 	read optional: (self: any) -> WrappedSchema<string?>,
 	read nullable: (self: any) -> WrappedSchema<string?>,
 	read default: (self: any, value: string) -> Schema<string>,
+	read annotate: (self: any, key: string, value: unknown) -> Schema<string>,
 	read min: (self: any, length: number) -> StringSchema,
 	read max: (self: any, length: number) -> StringSchema,
 	read length: (self: any, exact: number) -> StringSchema,
@@ -113,6 +116,7 @@ export type NumberSchema = {
 	read optional: (self: any) -> WrappedSchema<number?>,
 	read nullable: (self: any) -> WrappedSchema<number?>,
 	read default: (self: any, value: number) -> Schema<number>,
+	read annotate: (self: any, key: string, value: unknown) -> Schema<number>,
 	read min: (self: any, minimum: number) -> NumberSchema,
 	read max: (self: any, maximum: number) -> NumberSchema,
 	read gt: (self: any, exclusiveMinimum: number) -> NumberSchema,
@@ -131,6 +135,7 @@ export type LooseObjectSchema<T = any> = {
 	read optional: (self: any) -> WrappedSchema<T?>,
 	read nullable: (self: any) -> WrappedSchema<T?>,
 	read default: (self: any, value: T) -> Schema<T>,
+	read annotate: (self: any, key: string, value: unknown) -> Schema<T>,
 	read strict: (self: any) -> LooseObjectSchema<T>,
 	read loose: (self: any) -> LooseObjectSchema<T>,
 }
@@ -143,6 +148,7 @@ export type ObjectSchema<T = any> = {
 	read optional: (self: any) -> WrappedSchema<T?>,
 	read nullable: (self: any) -> WrappedSchema<T?>,
 	read default: (self: any, value: T) -> Schema<T>,
+	read annotate: (self: any, key: string, value: unknown) -> Schema<T>,
 	read strict: (self: any) -> ObjectSchema<T>,
 	read loose: (self: any) -> LooseObjectSchema<infer.LooseObject<T>>,
 }
@@ -155,6 +161,7 @@ export type ArraySchema<T> = {
 	read optional: (self: any) -> WrappedSchema<{ T }?>,
 	read nullable: (self: any) -> WrappedSchema<{ T }?>,
 	read default: (self: any, value: { T }) -> Schema<{ T }>,
+	read annotate: (self: any, key: string, value: unknown) -> Schema<{ T }>,
 	read min: (self: any, count: number) -> ArraySchema<T>,
 	read max: (self: any, count: number) -> ArraySchema<T>,
 	read length: (self: any, exact: number) -> ArraySchema<T>,

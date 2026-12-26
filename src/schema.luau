@@ -1,6 +1,7 @@
 --!strict
 
 local clone = require("./clone")
+local createAnnotate = require("./annotate")
 local createDefault = require("./default")
 local issue = require("./issue")
 local createNullable = require("./nullable")
@@ -93,6 +94,10 @@ local function withDefault<T>(inner: SchemaLike<T>, defaultValue: T): Schema<T>
 	return createDefault(inner, defaultValue, hooks)
 end
 
+local function annotate<T>(inner: SchemaLike<T>, key: string, value: unknown): Schema<T>
+	return createAnnotate(inner, key, value, hooks)
+end
+
 makeFromSafeParse = function<T>(
 	definition: JsonSchema,
 	checkFn: (value: unknown) -> { Issue },
@@ -119,6 +124,9 @@ makeFromSafeParse = function<T>(
 		end,
 		default = function(self: Schema<T>, defaultValue: T): Schema<T>
 			return withDefault(self, defaultValue)
+		end,
+		annotate = function(self: Schema<T>, key: string, value: unknown): Schema<T>
+			return annotate(self, key, value)
 		end,
 	})
 
@@ -152,4 +160,5 @@ return {
 	optional = optional,
 	nullable = nullable,
 	default = withDefault,
+	annotate = annotate,
 }

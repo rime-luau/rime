@@ -49,6 +49,9 @@ local function createNever(): Schema<never>
 		default = function(self: Schema<never>, defaultValue: never): Schema<never>
 			return schemaBase.default(self :: any, defaultValue :: any) :: Schema<never>
 		end,
+		annotate = function(self: Schema<never>, key: string, value: unknown): Schema<never>
+			return schemaBase.annotate(self :: any, key, value) :: Schema<never>
+		end,
 	})
 
 	return schema

@@ -217,6 +217,9 @@ local function buildArraySchema<T>(config: ArrayConfig<T>): ArraySchema<T>
 		default = function(self: ArraySchema<T>, defaultValue: { T }): Schema<{ T }>
 			return schemaBase.default(self, defaultValue)
 		end,
+		annotate = function(self: ArraySchema<T>, key: string, value: unknown): Schema<{ T }>
+			return schemaBase.annotate(self, key, value)
+		end,
 		min = function(_self: any, count: number): ArraySchema<T>
 			local bound = assertNonNegativeInteger(count, "min")
 			local nextMin: number? = if config.minItems ~= nil

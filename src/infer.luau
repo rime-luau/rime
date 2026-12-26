@@ -187,9 +187,74 @@ type function _InferUnion(options: type)
 	return extract(idx.readresult)
 end
 
+type function _InferTuple(items: type, rest: type)
+	local function extract(t: type): type
+		if t:is("any") then
+			return types.any
+		end
+		if t:is("never") then
+			return types.never
+		end
+		if t:is("union") then
+			local parts: { type } = {}
+			for _, comp in t:components() do
+				table.insert(parts, extract(comp))
+			end
+			if #parts == 0 then
+				return types.never
+			elseif #parts == 1 then
+				return parts[1]
+			end
+			return types.unionof(table.unpack(parts))
+		end
+		if not t:is("table") then
+			error("tuple items must be rime schemas")
+		end
+		local parseProp = t:readproperty(types.singleton("parse"))
+		if not parseProp or not parseProp:is("function") then
+			error("tuple items must be rime schemas")
+		end
+		local ret = parseProp:returns().head
+		if not ret or #ret == 0 then
+			error("tuple items must be rime schemas")
+		end
+		return ret[1]
+	end
+
+	local parts: { type } = {}
+	if items:is("any") then
+		table.insert(parts, types.any)
+	elseif items:is("table") then
+		local idx = items:indexer()
+		if idx then
+			table.insert(parts, extract(idx.readresult))
+		end
+		for _, prop in items:properties() do
+			local propType = prop.read
+			if propType then
+				table.insert(parts, extract(propType))
+			end
+		end
+	end
+
+	-- Only a real schema value (always a table) counts as a provided rest argument;
+	-- an omitted optional generic never resolves to a table type.
+	if rest:is("table") then
+		table.insert(parts, extract(rest))
+	end
+
+	if #parts == 0 then
+		return types.never
+	elseif #parts == 1 then
+		return parts[1]
+	end
+	return types.unionof(table.unpack(parts))
+end
+
 export type Infer<S> = _Infer<S>
 export type InferObject<Shape> = _InferObject<Shape>
 export type LooseObject<T> = _LooseObject<T>
 export type InferUnion<Options> = _InferUnion<Options>
+export type InferTuple<Items, Rest> = _InferTuple<Items, Rest>
 
 return {}
