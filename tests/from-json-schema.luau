@@ -674,7 +674,11 @@ local suite: harness.TestSuite = {
 					"Name",
 					"nested x- keyword kept"
 				)
-				assertEqual(#schema:check({ name = "ada" }), 0, "x- keywords have no effect on checking")
+				assertEqual(
+					#schema:check({ name = "ada" }),
+					0,
+					"x- keywords have no effect on checking"
+				)
 				assertEqual(#schema:check({ name = 1 }), 1, "underlying rules still enforced")
 
 				assertThrows(function()

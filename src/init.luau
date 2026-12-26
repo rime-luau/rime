@@ -178,10 +178,7 @@ end
 	Returns a Schema matching tables whose keys satisfy `key` and whose values satisfy `value`.
 	Refuses a non-string `key` schema at build time, and reports per-key and per-value issues when parsed.
 ]=]
-local function recordSchema<Key, Value>(
-	key: Key,
-	value: Value
-): Schema<{ [string]: infer.Infer<Value> }>
+local function recordSchema<Key, Value>(key: Key, value: Value): Schema<{ [string]: infer.Infer<Value> }>
 	return createRecord(key, value)
 end
 
@@ -204,10 +201,7 @@ end
 	Returns a Schema matching arrays whose positions satisfy `items` in order, with `rest` (or nothing) for elements past that length.
 	Refuses a non-schema item or rest at build time, and reports extra elements as issues when `rest` is omitted.
 ]=]
-local function tupleSchema<Items, Rest>(
-	items: Items,
-	rest: Rest?
-): Schema<{ infer.InferTuple<Items, Rest> }>
+local function tupleSchema<Items, Rest>(items: Items, rest: Rest?): Schema<{ infer.InferTuple<Items, Rest> }>
 	return createTuple(items, rest)
 end
 
